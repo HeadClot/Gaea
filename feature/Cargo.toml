@@ -2,6 +2,7 @@
 name = "helio-pass-terrain"
 version = "0.1.0"
 edition = "2024"
+license = "MPL-2.0"
 publish = false
 description = "Helio render pass: planet terrain tiles into the G-buffer"
 

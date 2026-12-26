@@ -2,6 +2,7 @@
 name = "terrain_world"
 version = "0.1.0"
 edition = "2024"
+license = "MPL-2.0"
 publish = false
 description = "Planet Terrain (`pulsar.terrain`): the cube sphere, its quadtree and the tile meshes. No engine, editor or renderer dependency"
 

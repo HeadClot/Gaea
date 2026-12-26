@@ -13,3 +13,7 @@ planet's. There are no hills, collision, shadows from tiles or looks yet.
 | `terrain_world` (`world/`) | Faces, tiles, meshes and selection; no engine or renderer |
 | `terrain_component` (`component/`) | The component and what it publishes |
 | `helio-pass-terrain` (`feature/`) | Tiles on the GPU and the G-buffer drawer |
+
+## License
+
+[Mozilla Public License 2.0](LICENSE).
