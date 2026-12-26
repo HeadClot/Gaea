@@ -1,0 +1,3 @@
+# The planet editor writes these with plain line ends on every system, and a
+# test compares the files with what it writes.
+*.planet text eol=lf
