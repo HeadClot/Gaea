@@ -24,14 +24,15 @@ env:
   # log shows which commit a run used.
   ENGINE_REF: main
   CARGO_INCREMENTAL: 0
-  PACKAGES: -p terrain_world -p terrain_api -p terrain_component -p helio-pass-terrain -p terrain_plugin
+  PACKAGES: -p terrain_world -p terrain_api -p terrain_component -p terrain_design -p terrain_editor -p helio-pass-terrain -p terrain_plugin
   # The libraries the tests load at run time. `cargo test` does not build them,
   # and they must come from the same package selection (the engine's justfile).
   IMPL: -p profiling_impl -p scenedb_impl -p pulsar_workspace_hack --features scenedb_impl/gpu
 
 jobs:
   # A planet has to be the same on every platform, so what works it out is
-  # tested on more than Windows.
+  # tested on more than Windows. So is what the planet editor shows of it, which
+  # needs no engine either.
   world:
     name: planet maths (linux)
     runs-on: ubuntu-latest
@@ -64,7 +65,7 @@ jobs:
       - name: Test
         run: |
           export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
-          cargo test --release --no-fail-fast -p terrain_world
+          cargo test --release --no-fail-fast -p terrain_world -p terrain_design
 
   build:
     name: format, lint and test (windows)

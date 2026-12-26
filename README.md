@@ -10,11 +10,13 @@ Its plugin id is `pulsar.terrain`.
 
 Gaea draws a planet from a `.planet` file: continents, mountains, a climate, and biomes that grow where the climate suits
 them. The planet can have any radius, is placed and turned by its object, and gets its detail where the camera is.
-Without a file it is a smooth ball.
+Without a file it is a smooth ball. A `.planet` file opens in a tab of the Pulsar editor, where you can look at
+the planet from all sides.
 
 It does not have these yet:
 
-- An editor for `.planet` files. They are JSON, so for now you copy and change one by hand
+- Changing a planet's rules in the editor: its climate chart, biomes and brush strokes. `.planet` files are JSON, so for
+  now you change those by hand
 - Blending between levels of detail
 - Collision
 - Shadows cast by the ground
@@ -56,8 +58,10 @@ Add a `PlanetTerrainComponent` to an object.
 | `planet_asset` | The `.planet` file. Without one the planet is a smooth ball |
 | `seed` | Gives other land than the file's, so that one file serves several planets. 0 is the file's own |
 
-To start, copy [`world/starts/temperate.planet`](world/starts/temperate.planet) into your project. When the file is saved,
-open levels show the change. New colours show at once; new ground shows when all of it that is in view is built.
+To start, make a planet file in your project, open it and choose a starting planet, or copy
+[`world/starts/temperate.planet`](world/starts/temperate.planet). Open levels show the changes of an open tab before they are
+saved, and those of a file that is saved elsewhere. New colours show at once; new ground shows when all of it that is in
+view is built.
 
 The object's position is the middle of the planet and its rotation turns it. Its scale is not used.
 
@@ -77,6 +81,8 @@ Gaea builds only inside a Pulsar-Native checkout.
    "plugins/vendor/terrain",
    "plugins/vendor/terrain/api",
    "plugins/vendor/terrain/component",
+   "plugins/vendor/terrain/design",
+   "plugins/vendor/terrain/editor",
    "plugins/vendor/terrain/feature",
    "plugins/vendor/terrain/world",
    ```
@@ -87,6 +93,8 @@ Gaea builds only inside a Pulsar-Native checkout.
    terrain_plugin = { path = "plugins/vendor/terrain" }
    terrain_api = { path = "plugins/vendor/terrain/api", default-features = false }
    terrain_component = { path = "plugins/vendor/terrain/component" }
+   terrain_design = { path = "plugins/vendor/terrain/design" }
+   terrain_editor = { path = "plugins/vendor/terrain/editor" }
    terrain_world = { path = "plugins/vendor/terrain/world" }
    helio-pass-terrain = { path = "plugins/vendor/terrain/feature" }
    ```
@@ -104,7 +112,9 @@ Gaea builds only inside a Pulsar-Native checkout.
 | `terrain_plugin` | `.` | What the plugin registers with the engine |
 | `terrain_api` | `api/` | The planet the renderer is handed |
 | `terrain_world` | `world/` | The `.planet` file, climate, biomes, heights, tiles and selection, with no engine or renderer |
-| `terrain_component` | `component/` | The component, reading planet files, and what it publishes |
+| `terrain_component` | `component/` | The component, reading planet files, unsaved versions, and what it publishes |
+| `terrain_design` | `design/` | What the planet editor works out, such as the flat map, views and probe, with no engine or window |
+| `terrain_editor` | `editor/` | The planet editor: the `.planet` file type and the tab that opens one |
 | `helio-pass-terrain` | `feature/` | Tiles on the GPU and the pass that draws them |
 
 ## Testing
@@ -118,12 +128,28 @@ repository.
 
 The [design note](docs/terrain-design.md) describes the whole plan. The code differs from it in places.
 
-## Planned: a planet editor
+## The planet editor
+
+Open a `.planet` file and it shows in a tab of the Pulsar editor:
+
+- a globe, drawn by the same renderer as in the game, and a flat map
+- the list of biomes
+- views that colour the planet by one thing, such as its temperature
+- a probe that says what is at a point
+- starting planets to begin from
+- save and undo
+
+These are planned, and not there yet:
+
+- moving biomes on a climate chart
+- an inspector for a biome's values
+- presets
+- checks that point out mistakes
+- painting
 
 ![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
 
-A tab in the Pulsar editor where a level designer says which biomes a planet has and where they grow. The planet file and
-its ground are built; the tab is not. The picture comes from a clickable mockup.
+The picture shows the planned climate chart and comes from a clickable mockup, not from the editor.
 
 - [Spec](docs/planet-editor-spec.md)
 - [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it

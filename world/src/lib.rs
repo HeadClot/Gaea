@@ -11,11 +11,13 @@ mod mesh;
 mod noise;
 mod recipe;
 mod select;
+mod shows;
 mod tile;
 
 pub use file::{EXTENSION, FileError, FileNote, Loaded, from_text, to_text};
 pub use ground::{Ground, Patch, Sample};
-pub use mesh::{GRID, TileMesh, VERTICES, Vertex, indices};
+pub use mesh::{GRID, NAMED, TileMesh, VERTICES, Vertex, indices, strongest};
 pub use recipe::*;
 pub use select::{Globe, Selection, Tiles, View, select};
+pub use shows::{Paint, Shows};
 pub use tile::{TileBounds, TileId, finest_level};

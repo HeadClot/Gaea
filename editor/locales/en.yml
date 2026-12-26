@@ -1,0 +1,110 @@
+# terrain plugin, editor UI - en
+
+Terrain.Tab.Name: Planet
+Terrain.Tab.Loading: Opening...
+Terrain.Tab.Editor: Planet Editor
+
+Terrain.Task.Read: "Read %{name}"
+Terrain.Task.Save: "Save %{name}"
+Terrain.Task.Look: "Check %{name} for changes"
+
+Terrain.Undo.Load: Load the other version
+
+Terrain.File.Broken: This file could not be read, so it is left as it is.
+Terrain.File.Again: Try again
+Terrain.File.SaveProblem: "The planet could not be saved: %{why}. Your changes are still here."
+Terrain.File.LoadProblem: "The file could not be read, so nothing was changed: %{why}"
+Terrain.File.Outside: "Another program changed this file. Which version should stay?"
+Terrain.File.KeepMine: Keep mine
+Terrain.File.KeepMineTip: Keep the planet as it is here. Saving then replaces the other version.
+Terrain.File.LoadTheirs: Load theirs
+Terrain.File.LoadTheirsTip: Take the planet from the file. Undo brings yours back.
+Terrain.File.Newer: This file was made by a newer version. Settings this version does not know are kept.
+Terrain.File.Generator: This planet needs newer ground rules than this version has, so its ground looks different here.
+Terrain.File.BadSlot: "The biome \"%{name}\" has a number that is taken or too high, so it is not shown."
+Terrain.File.MissingBiome: "Brush strokes that paint a biome which is not in this file: %{count}. They do nothing."
+
+# The tab
+Terrain.Task.Globe: Open the globe
+Terrain.Task.Map: Work out the flat map
+Terrain.Task.Starts: Draw the starting planets
+
+Terrain.Undo.Start: "Start from %{name}"
+
+Terrain.Panel.Biomes: Biomes
+Terrain.Panel.Globe: Globe
+Terrain.Panel.Map: Flat map
+
+Terrain.Tool.Save: Save
+Terrain.Tool.SaveTip: Save the planet
+Terrain.Tool.Undo: Undo
+Terrain.Tool.Redo: Redo
+Terrain.Tool.Whole: Orbit
+Terrain.Tool.WholeTip: See the whole planet
+Terrain.Tool.Land: Ground
+Terrain.Tool.LandTip: Land at eye height, at the place you clicked
+Terrain.Tool.View: "View: %{view}"
+Terrain.Tool.ViewTip: What the colours show
+Terrain.Tool.Sun: Sun
+Terrain.Tool.SunTip: Turn the sun on, or light the planet evenly
+Terrain.Tool.Layout: Reset panels
+Terrain.Tool.LayoutTip: Put the panels back where they were at first
+
+Terrain.View.Natural: Natural
+Terrain.View.Biomes: Biomes
+Terrain.View.Temperature: Temperature
+Terrain.View.Moisture: Moisture
+Terrain.View.Height: Height
+Terrain.View.Painted: Painted
+
+Terrain.Globe.Renderer: Planet editor globe
+Terrain.Globe.Opening: Opening the globe...
+Terrain.Globe.Failed: "The globe could not be opened: %{why}"
+Terrain.Globe.Hint: Drag to turn. Scroll to fly closer. Click to ask why. Double-click to land. Right-drag to look around.
+
+Terrain.Map.Opening: Working out the map...
+
+Terrain.Biomes.Whole: Whole planet
+Terrain.Biomes.Climate: By climate
+Terrain.Biomes.Special: Special, topmost wins
+Terrain.Biomes.OfLand: Share of the land
+Terrain.Biomes.OfPlanet: Share of the whole planet
+Terrain.Biomes.GoThere: Go there
+
+Terrain.Probe.Nothing: Bare ground
+Terrain.Probe.NoBiome: This planet has no biome for this place.
+Terrain.Probe.Climate: It grows here because of the climate.
+Terrain.Probe.Special: It is here because of its own rules.
+Terrain.Probe.Painted: It is here because it was painted.
+Terrain.Probe.Place: "%{temperature} °C, moisture %{moisture}%, %{height}, %{latitude}."
+Terrain.Probe.Above: "%{height} m above the sea"
+Terrain.Probe.Below: "%{height} m below the sea"
+Terrain.Probe.North: "%{degrees}° north"
+Terrain.Probe.South: "%{degrees}° south"
+Terrain.Probe.Equator: on the equator
+Terrain.Probe.Ground: "The ground itself is at %{height} m."
+Terrain.Probe.Next: "Next nearest: %{name}."
+
+Terrain.Legend.Degrees: "%{value} °C"
+Terrain.Legend.Percent: "%{value}%"
+Terrain.Legend.Metres: "%{value} m"
+Terrain.Legend.Sea: Sea
+Terrain.Legend.NotPainted: Not painted
+Terrain.Legend.Warmer: Warmer
+Terrain.Legend.Colder: Colder
+Terrain.Legend.Wetter: Wetter
+Terrain.Legend.Drier: Drier
+Terrain.Legend.Biome: Painted biome
+
+Terrain.Start.Title: Choose a planet to start from
+Terrain.Start.Hint: Try as many as you like. Each click can be undone.
+Terrain.Start.Keep: Keep this one
+Terrain.Start.KeepTip: Go on to the whole editor
+Terrain.Start.Temperate: Temperate
+Terrain.Start.Desert: Desert
+Terrain.Start.Ice: Ice
+Terrain.Start.Ocean: Ocean
+Terrain.Start.Volcanic: Volcanic
+Terrain.Start.BarrenMoon: Barren moon
+Terrain.Start.Surprise: Surprise me
+Terrain.Start.Empty: Empty

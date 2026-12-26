@@ -1,0 +1,16 @@
+[package]
+name = "terrain_design"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): the rules of looking at and editing a planet. The globe's camera, the probe, the flat map, shares, views, starting planets and changes. No engine and no UI, so they are tested without a window"
+
+[dependencies]
+terrain_world = { workspace = true }
+glam = { workspace = true }
+# Rows of the map and lines of a picture, side by side.
+rayon = "1"
+
+[lints]
+workspace = true

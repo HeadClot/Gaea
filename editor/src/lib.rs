@@ -1,0 +1,37 @@
+//! The planet editor (`pulsar.terrain`): the tab that opens `.planet` files.
+//!
+//! - [`provider`]: the file type and the editor's registration.
+//! - [`thumbnail`]: the picture of a planet in the content browser.
+//! - `panel`: the tab.
+//! - `start`: the page of starting planets.
+//! - `toolbar`, `actions`, `layout`: its buttons, commands and panels.
+//! - `globe`, `scene`: the globe, drawn by the engine's renderer.
+//! - `cards`: the probe's answer and the legend on the globe.
+//! - `flat_map`, `biomes`: the panels beside the globe.
+//! - `document`: the open file, its steps to undo, and saving it.
+//! - `disk`: reading and writing that file.
+//! - `notices`: the bars that say what is unusual about it.
+//!
+//! What a planet is lives in `terrain_world`, and what the editor works out
+//! about one in `terrain_design`. Both are tested without a window.
+
+rust_i18n::i18n!("locales", fallback = "en");
+
+mod actions;
+mod biomes;
+mod cards;
+mod disk;
+mod document;
+mod flat_map;
+mod globe;
+mod layout;
+mod notices;
+mod panel;
+pub mod provider;
+mod scene;
+mod start;
+pub mod thumbnail;
+mod toolbar;
+
+pub use panel::PlanetEditor;
+pub use provider::{PROVIDER_ID, PlanetEditorProvider};

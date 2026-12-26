@@ -1,0 +1,412 @@
+//! The tab that shows one planet: buttons above, and the panels below.
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use editor_task_queue::{TaskDescription, TaskDuration};
+use glam::DVec3;
+use gpui::{
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    RenderImage, SharedString, Styled as _, Subscription, Task, WeakEntity, Window, div,
+};
+use plugin_editor_api::UndoService;
+use rust_i18n::t;
+use terrain_design::look::{self, View};
+use terrain_design::map::{self, Map};
+use terrain_design::probe::{Probe, probe};
+use terrain_design::shares::Shares;
+use terrain_design::starts;
+use terrain_world::{Ground, Recipe};
+use ui::dock::{Panel, PanelEvent};
+use ui::slider::{SliderEvent, SliderState};
+use ui::workspace::Workspace;
+use ui::{ActiveTheme as _, IconName, v_flex};
+use ui_common::in_task::InTask as _;
+
+use crate::document::{Document, State};
+use crate::globe::{Globe, GlobeEvent};
+use crate::start::Cards;
+use crate::{actions, flat_map, notices};
+
+/// The time of the day at first: hills have a bright and a dark side.
+const MORNING: f32 = 9.5;
+
+/// The planet as this tab worked it out.
+struct Land {
+    recipe: Arc<Recipe>,
+    /// Its tiles name biomes.
+    ground: Arc<Ground>,
+}
+
+/// The flat map, and what follows from it.
+struct Whole {
+    map: Map,
+    shares: Shares,
+}
+
+/// An open `.planet` file.
+pub struct PlanetEditor {
+    pub(crate) document: Entity<Document>,
+    pub(crate) globe: Entity<Globe>,
+    /// The document's revision that is shown.
+    revision: Option<u64>,
+    land: Option<Land>,
+    /// Of the planet before, while the new one is worked out.
+    whole: Option<Arc<Whole>>,
+    pub(crate) map_picture: Option<Arc<RenderImage>>,
+    pub(crate) map_place: Rc<Cell<Bounds<Pixels>>>,
+    /// What works on the map now, and the sign for it to stop.
+    mapping: Option<(Task<()>, Arc<AtomicBool>)>,
+    painting: Option<Task<()>>,
+    pub(crate) view: View,
+    /// The selected biome's slot.
+    pub(crate) chosen: Option<u8>,
+    pub(crate) probe: Option<Probe>,
+    /// Whether the sun shines, or light comes from the camera.
+    pub(crate) sunlit: bool,
+    pub(crate) hour: Entity<SliderState>,
+    /// The planet is still being chosen on the start page.
+    pub(crate) starting: bool,
+    pub(crate) cards: Cards,
+    pub(crate) workspace: Option<Entity<Workspace>>,
+    focus: FocusHandle,
+    this: WeakEntity<Self>,
+    _events: [Subscription; 3],
+}
+
+impl PlanetEditor {
+    pub fn new(
+        path: PathBuf,
+        undo: Option<&UndoService>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        actions::bind_keys(cx);
+        let document = cx.new(|cx| Document::open(path, undo, window, cx));
+        let name = document.read(cx).name();
+        let globe = cx.new(|_| Globe::new(name.to_string()));
+        let hour = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(24.0)
+                .step(0.25)
+                .default_value(MORNING)
+        });
+        let events = [
+            cx.observe(&document, |this, _, cx| this.follow(cx)),
+            cx.subscribe(&globe, |this, _, event: &GlobeEvent, cx| {
+                let GlobeEvent::Picked(place) = event;
+                this.ask(*place, cx);
+            }),
+            cx.subscribe(&hour, |this, _, _: &SliderEvent, cx| this.light(cx)),
+        ];
+        let mut this = Self {
+            document,
+            globe,
+            revision: None,
+            land: None,
+            whole: None,
+            map_picture: None,
+            map_place: Rc::default(),
+            mapping: None,
+            painting: None,
+            view: View::default(),
+            chosen: None,
+            probe: None,
+            sunlit: true,
+            hour,
+            starting: false,
+            cards: Cards::default(),
+            workspace: None,
+            focus: cx.focus_handle(),
+            this: cx.weak_entity(),
+            _events: events,
+        };
+        this.light(cx);
+        this
+    }
+
+    pub(crate) fn save(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.document
+            .update(cx, |document, cx| document.save(window, cx));
+    }
+
+    pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
+        self.document.update(cx, |document, cx| document.undo(cx));
+    }
+
+    pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
+        self.document.update(cx, |document, cx| document.redo(cx));
+    }
+
+    /// The planet as it is shown, once its file is read.
+    pub(crate) fn recipe(&self) -> Option<&Arc<Recipe>> {
+        self.land.as_ref().map(|land| &land.recipe)
+    }
+
+    pub(crate) fn ground(&self) -> Option<&Arc<Ground>> {
+        self.land.as_ref().map(|land| &land.ground)
+    }
+
+    pub(crate) fn shares(&self) -> Option<&Shares> {
+        self.whole.as_ref().map(|whole| &whole.shares)
+    }
+
+    /// The document said something: maybe that there is another planet.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let document = self.document.read(cx);
+        if !document.is_ready() || self.revision == Some(document.revision()) {
+            return;
+        }
+        let first = self.revision.replace(document.revision()).is_none();
+        let recipe = document.recipe().clone();
+        // It is also new again after undoing the choice.
+        self.starting |= starts::is_new(&recipe);
+        if first {
+            self.cards.draw(cx);
+        }
+        let ground = Arc::new(Ground::new(&recipe, recipe.design_radius_m, None));
+        let is_there = |slot: u8| recipe.biomes.values().any(|biome| biome.slot == slot);
+        self.chosen = self.chosen.filter(|slot| is_there(*slot));
+        self.probe = self
+            .probe
+            .take()
+            .map(|asked| probe(&ground, &recipe, asked.up));
+        self.land = Some(Land { recipe, ground });
+        self.show_globe(cx);
+        self.work_out(cx);
+    }
+
+    /// Gives the globe the planet in the colours of the view.
+    fn show_globe(&self, cx: &mut Context<Self>) {
+        let Some(land) = &self.land else {
+            return;
+        };
+        let recipe = &land.recipe;
+        let shows = self.view.shows();
+        let ground = if shows == land.ground.shows() {
+            land.ground.clone()
+        } else {
+            Arc::new(Ground::new(recipe, recipe.design_radius_m, None).showing(shows))
+        };
+        let colors = look::display(recipe, self.view, self.chosen);
+        self.globe
+            .update(cx, |globe, cx| globe.show(ground, colors, cx));
+    }
+
+    /// Works out the flat map and the shares. The newest planet wins.
+    fn work_out(&mut self, cx: &mut Context<Self>) {
+        let Some(land) = &self.land else {
+            return;
+        };
+        if let Some((_, stop)) = self.mapping.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ground, stopped) = (land.ground.clone(), stop.clone());
+        let about = TaskDescription::new(
+            t!("Terrain.Task.Map").to_string(),
+            "terrain.editor",
+            TaskDuration::Short,
+        );
+        let task = cx.in_task(
+            about,
+            move |_| {
+                let map = Map::new_while(&ground, map::SIZE, &|| !stopped.load(Ordering::Relaxed))?;
+                let shares = Shares::of(&map);
+                Some(Arc::new(Whole { map, shares }))
+            },
+            |this, whole, cx| {
+                if whole.is_some() {
+                    this.whole = whole;
+                    this.mapping = None;
+                    this.paint_map(cx);
+                    cx.notify();
+                }
+            },
+        );
+        self.mapping = Some((task, stop));
+    }
+
+    /// Paints the flat map in the colours of the view. Nothing is worked out
+    /// again for it.
+    fn paint_map(&mut self, cx: &mut Context<Self>) {
+        let (Some(whole), Some(land)) = (self.whole.clone(), &self.land) else {
+            return;
+        };
+        let colors = look::colors(&land.recipe, self.view, self.chosen);
+        let view = self.view;
+        let about = TaskDescription::new(
+            t!("Terrain.Task.Map").to_string(),
+            "terrain.editor",
+            TaskDuration::Short,
+        );
+        self.painting = Some(cx.in_task(
+            about,
+            move |_| flat_map::image(whole.map.pixels(&colors, view), whole.map.size()),
+            |this, picture, cx| {
+                // Nothing else uses the old one, so its memory is given back.
+                if let Some(old) = std::mem::replace(&mut this.map_picture, picture) {
+                    cx.drop_image(old, None);
+                }
+                cx.notify();
+            },
+        ));
+    }
+
+    pub(crate) fn set_view(&mut self, view: View, cx: &mut Context<Self>) {
+        if self.view != view {
+            self.view = view;
+            self.light(cx);
+            self.recolor(cx);
+        }
+    }
+
+    /// Selects a biome, by its slot, in every panel.
+    pub(crate) fn choose(&mut self, slot: Option<u8>, cx: &mut Context<Self>) {
+        if self.chosen != slot {
+            self.chosen = slot;
+            if self.view == View::Biomes {
+                self.recolor(cx);
+            }
+            cx.notify();
+        }
+    }
+
+    fn recolor(&mut self, cx: &mut Context<Self>) {
+        self.show_globe(cx);
+        self.paint_map(cx);
+        cx.notify();
+    }
+
+    /// Asks why a place is what it is, and selects its biome. `None` stops
+    /// asking.
+    pub(crate) fn ask(&mut self, place: Option<DVec3>, cx: &mut Context<Self>) {
+        let Some(land) = &self.land else {
+            return;
+        };
+        self.probe = place.map(|up| probe(&land.ground, &land.recipe, up));
+        let slot = self.probe.as_ref().and_then(|probe| probe.biome);
+        self.globe.update(cx, |globe, cx| globe.set_mark(place, cx));
+        self.choose(slot, cx);
+        cx.notify();
+    }
+
+    /// Flies to a good example of a biome, and asks about it.
+    pub(crate) fn go_to(&mut self, slot: u8, cx: &mut Context<Self>) {
+        let example = self.whole.as_ref().and_then(|whole| whole.map.example(slot));
+        if let Some(up) = example {
+            self.ask(Some(up), cx);
+            // The place may be on the border of a tiny one.
+            self.choose(Some(slot), cx);
+            self.globe.update(cx, |globe, cx| globe.go_to(up, cx));
+        }
+    }
+
+    /// Lands at the place the probe is about, or below the camera.
+    pub(crate) fn land(&mut self, cx: &mut Context<Self>) {
+        let place = self.probe.as_ref().map(|probe| probe.up);
+        self.globe.update(cx, |globe, cx| globe.land(place, cx));
+    }
+
+    pub(crate) fn toggle_sun(&mut self, cx: &mut Context<Self>) {
+        self.sunlit = !self.sunlit;
+        self.light(cx);
+    }
+
+    /// The colours of a view are read off, so no side of the planet is dark
+    /// then.
+    fn light(&mut self, cx: &mut Context<Self>) {
+        let is_sunny = self.sunlit && self.view == View::Natural;
+        let hour = is_sunny.then(|| f64::from(self.hour.read(cx).value().end()));
+        self.globe.update(cx, |globe, cx| globe.set_hour(hour, cx));
+        cx.notify();
+    }
+
+    /// Goes on from the start page to the whole tab.
+    pub(crate) fn keep_start(&mut self, cx: &mut Context<Self>) {
+        self.starting = false;
+        cx.notify();
+    }
+}
+
+impl EventEmitter<PanelEvent> for PlanetEditor {}
+
+impl Focusable for PlanetEditor {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Panel for PlanetEditor {
+    fn panel_name(&self) -> &'static str {
+        "planet_editor"
+    }
+
+    fn tab_name(&self, cx: &App) -> Option<SharedString> {
+        Some(self.document.read(cx).name())
+    }
+
+    fn tab_icon(&self, _cx: &App) -> Option<IconName> {
+        Some(crate::provider::ICON)
+    }
+
+    fn panel_file_path(&self, cx: &App) -> Option<PathBuf> {
+        Some(self.document.read(cx).path().to_path_buf())
+    }
+
+    fn tab_unsaved(&self, cx: &App) -> bool {
+        self.document.read(cx).is_unsaved()
+    }
+
+    fn set_active(&mut self, active: bool, _window: &mut Window, cx: &mut App) {
+        let this = self.this.clone();
+        cx.defer(move |cx| {
+            // The tab may be closed by then.
+            let _ = this.update(cx, |this, cx| {
+                this.globe
+                    .update(cx, |globe, cx| globe.set_visible(active, cx));
+                if active {
+                    this.document.update(cx, |document, cx| document.look(cx));
+                }
+            });
+        });
+    }
+
+    fn title(&self, _window: &Window, cx: &App) -> AnyElement {
+        self.document.read(cx).name().into_any_element()
+    }
+}
+
+impl Render for PlanetEditor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tab = v_flex()
+            .size_full()
+            .track_focus(&self.focus)
+            .bg(cx.theme().background);
+        let tab = Self::with_actions(tab, cx);
+        let bars = match self.document.read(cx).state() {
+            State::Reading => {
+                let words = t!("Terrain.Tab.Loading").to_string();
+                return tab.child(div().p_4().child(words));
+            }
+            State::Failed(why) => return tab.child(notices::failed(&self.document, why, cx)),
+            State::Ready => notices::bars(&self.document, cx),
+        };
+        if self.starting {
+            return tab.child(bars).child(self.start_page(cx));
+        }
+        let dock = self.dock(window, cx);
+        // The dock gets a place of a known size: measured by its contents, a side
+        // with a single panel can be left without any height.
+        let place = div().absolute().inset_0().child(dock);
+        tab.child(self.toolbar(cx))
+            .child(bars)
+            .child(div().relative().flex_1().min_h_0().child(place))
+    }
+}

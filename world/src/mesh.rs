@@ -18,7 +18,7 @@ pub const VERTICES: u32 = SIDE * SIDE + PERIMETER;
 const SKIRT: f64 = 2.0;
 
 /// Biomes a vertex names, the strongest ones.
-const NAMED: usize = 4;
+pub const NAMED: usize = 4;
 
 /// A vertex as the GPU reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -29,7 +29,8 @@ pub struct Vertex {
     /// The way out of the ground, folded onto a square (octahedral), two
     /// signed 16-bit parts.
     pub normal: u32,
-    /// The slots of its strongest biomes, a byte each.
+    /// The slots of its strongest biomes, a byte each. Of a ground that shows
+    /// something else: see [`Shows`](crate::Shows).
     pub slots: [u8; NAMED],
     /// How much there is of each. Together 255, or 0 without a biome.
     pub weights: [u8; NAMED],
@@ -58,8 +59,9 @@ fn pack(normal: DVec3) -> u32 {
     part(x) | part(y) << 16
 }
 
-/// The strongest of `biomes`, and how much of each.
-fn strongest(biomes: &[f64; SLOTS]) -> ([u8; NAMED], [u8; NAMED]) {
+/// The strongest of `biomes`, and how much of each: together 255, or 0 without
+/// a biome.
+pub fn strongest(biomes: &[f64; SLOTS]) -> ([u8; NAMED], [u8; NAMED]) {
     let mut named = [(0usize, 0.0f64); NAMED];
     for (slot, &share) in biomes.iter().enumerate() {
         if share <= named[NAMED - 1].1 {
@@ -127,7 +129,8 @@ impl TileMesh {
             let at = index(x, y);
             let along = places[at + 1] - places[at - 1];
             let up = places[at + ROW] - places[at - ROW];
-            let (slots, weights) = strongest(&samples[at].biomes);
+            let way = tile.up([x, y].map(|v| f64::from(v) / f64::from(GRID)));
+            let (slots, weights) = strongest(&patch.named(way, &samples[at]));
             let place = places[at];
             Vertex {
                 offset: (place - centre - place.normalize() * drop)
