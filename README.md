@@ -21,6 +21,14 @@ It does not have these yet:
 - Shadows cast by the ground
 - Biomes, materials or oceans
 
+## Gaea and Orrery
+
+[Orrery](https://github.com/HeadClot/Plugin_Orrery) is a solar system layout tool for Pulsar, where designers lay out
+stars, planets, moons and their orbits. Gaea is meant to be the ground of those planets: Orrery says where a world is and
+how large it is, and Gaea draws it from orbit down to the surface.
+
+The two are not connected yet. Gaea works on its own, and doesn't need Orrery.
+
 ## How it works
 
 - **Cube sphere.** A planet is a cube pushed out into a ball. Each of the six faces is a quadtree of tiles.
