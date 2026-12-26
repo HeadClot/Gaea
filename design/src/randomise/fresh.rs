@@ -194,7 +194,7 @@ fn in_order(recipe: &Recipe, new: Vec<Biome>) -> Vec<Biome> {
 }
 
 /// The rules of another planet, for the mountains and the size of this one.
-fn fitted(mut all: Vec<Biome>, of: &Recipe, to: &Recipe) -> Vec<Biome> {
+pub(crate) fn fitted(mut all: Vec<Biome>, of: &Recipe, to: &Recipe) -> Vec<Biome> {
     let part = |a: f64, b: f64| if a > 0.0 && b > 0.0 { a / b } else { 1.0 };
     let higher = part(to.land.relief_m, of.land.relief_m);
     let larger = part(to.design_radius_m, of.design_radius_m);

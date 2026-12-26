@@ -8,7 +8,7 @@
 //! [`show_unsaved`]. It is only in memory; the file stays as it was saved.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use editor_task_queue::{ThreadRole, ThreadSpec, spawn_thread};
@@ -174,6 +174,22 @@ pub fn show_unsaved(path: &Path, recipe: Arc<Recipe>) {
 /// Shows what is in the file again: the unsaved version was given up.
 pub fn drop_unsaved(path: &Path) {
     library().unsaved.remove(&place(path));
+}
+
+/// The unsaved version of the file at the full `path`, while there is one.
+pub fn unsaved(path: &Path) -> Option<Arc<Recipe>> {
+    library().unsaved.get(&place(path)).cloned()
+}
+
+/// Whether two full paths are the same file.
+pub fn is_same_file(one: &Path, other: &Path) -> bool {
+    place(one) == place(other)
+}
+
+/// Where the planet file is that a level or a person names. Looks on the disk.
+pub fn path_of(asset: &str) -> PathBuf {
+    let project = engine_state::get_project_path().unwrap_or_default();
+    helio_component::subsystems::resolve_asset_path(Path::new(&project), asset)
 }
 
 /// The unsaved version is in the file now. It stays on show until the file has

@@ -9,6 +9,10 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         id: terrain_editor::PROVIDER_ID,
         create: terrain_editor::PlanetEditorProvider::create,
     });
+    // What other plugins and assistants can ask for by name.
+    for tool in terrain_editor::tools::all(p.origin()) {
+        p.add(tool);
+    }
     // The picture of a planet in the content browser.
     p.add(ThumbnailRendererRegistration {
         origin: p.origin(),

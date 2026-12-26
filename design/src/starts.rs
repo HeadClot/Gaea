@@ -3,7 +3,10 @@
 
 use std::sync::OnceLock;
 
-use terrain_world::{Color, Land, Recipe, Shape, ShapeKind, from_text};
+use terrain_world::{Biome, Color, Land, Recipe, Shape, ShapeKind, from_text};
+
+use crate::checks::MOST_RELIEF;
+use crate::randomise::fresh::fitted;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
@@ -137,6 +140,39 @@ pub fn begin(old: &Recipe, start: Start, seed: u64) -> Recipe {
     recipe
 }
 
+/// Makes a starting planet as large as `radius_m`. Its mountains stay as high as
+/// they are, unless the planet is too small for them: then everything that goes
+/// by height shrinks with them.
+pub fn resize(recipe: &mut Recipe, radius_m: f64) {
+    if !radius_m.is_finite() || radius_m <= 0.0 || recipe.design_radius_m <= 0.0 {
+        return;
+    }
+    let old = recipe.clone();
+    recipe.design_radius_m = radius_m;
+    let most = radius_m * MOST_RELIEF * 0.8;
+    if old.land.relief_m > most {
+        recipe.land.relief_m = most;
+        let less = most / old.land.relief_m;
+        recipe.land.sea_level_m *= less;
+        // Hills keep their slopes.
+        for biome in recipe.biomes.values_mut() {
+            biome.ground.height_m *= less;
+            biome.ground.size_m *= less;
+        }
+    }
+    let special = |biome: &Biome| biome.special.is_some();
+    let ids: Vec<&String> = old
+        .biomes
+        .iter()
+        .filter(|(_, biome)| special(biome))
+        .map(|(id, _)| id)
+        .collect();
+    let all = ids.iter().map(|id| recipe.biomes[*id].clone()).collect();
+    for (id, biome) in ids.into_iter().zip(fitted(all, &old, recipe)) {
+        recipe.biomes.insert(id.clone(), biome);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -261,6 +297,39 @@ mod tests {
         let names: BTreeSet<_> = (0..60).map(|seed| surprise(seed).name).collect();
         assert_eq!(names.len(), PLANETS);
         assert_eq!(Start::Ice.recipe(1), Start::Ice.recipe(2));
+    }
+
+    #[test]
+    fn a_start_can_be_made_for_another_size() {
+        for start in Start::ALL {
+            let mut small = start.recipe(1);
+            resize(&mut small, 60_000.0);
+            assert_eq!(small.design_radius_m, 60_000.0);
+            assert!(small.land.relief_m <= 60_000.0 * MOST_RELIEF, "{start:?}");
+            let ground = Ground::new(&small, 60_000.0, None);
+            let ways: Vec<DVec3> = (0..500)
+                .map(|at| {
+                    let y = (f64::from(at) + 0.5) / 250.0 - 1.0;
+                    let (sin, cos) = (f64::from(at) * 2.4).sin_cos();
+                    let flat = (1.0 - y * y).sqrt();
+                    DVec3::new(cos * flat, y, sin * flat)
+                })
+                .collect();
+            let mut out = vec![terrain_world::Sample::default(); ways.len()];
+            ground.samples(&ways, &mut out);
+            let steepest = out.iter().map(|it| it.height_m.abs()).fold(0.0, f64::max);
+            assert!(steepest < 60_000.0 * MOST_RELIEF, "{start:?}: {steepest}");
+            let mut large = start.recipe(1);
+            let relief = large.land.relief_m;
+            resize(&mut large, 6e6);
+            assert_eq!(large.land.relief_m, relief, "{start:?}");
+            let mut same = start.recipe(1);
+            let radius = same.design_radius_m;
+            resize(&mut same, radius);
+            assert_eq!(same, start.recipe(1), "{start:?}");
+            resize(&mut same, 0.0);
+            assert_eq!(same.design_radius_m, radius);
+        }
     }
 
     #[test]

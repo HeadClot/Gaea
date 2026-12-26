@@ -31,7 +31,9 @@ use ui_common::in_task::InTask as _;
 use crate::document::{Document, State};
 use crate::globe::{Globe, GlobeEvent};
 use crate::start::Cards;
-use crate::{actions, biomes, chart, flat_map, inspector, notices, presets, problems, randomise};
+use crate::{
+    actions, biomes, chart, flat_map, inspector, notices, presets, problems, randomise, tools,
+};
 
 /// The time of the day at first: hills have a bright and a dark side.
 const MORNING: f32 = 9.5;
@@ -162,6 +164,7 @@ impl PlanetEditor {
         };
         this.light(cx);
         this.watch_files(cx);
+        tools::remember(cx);
         this
     }
 

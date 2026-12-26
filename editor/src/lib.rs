@@ -10,6 +10,7 @@
 //! - `flat_map`, `biomes`, `chart`, `inspector`, `presets`, `problems`: the panels
 //!   round the globe.
 //! - `randomise`: variations of the planet, and the locks.
+//! - [`tools`]: what others can ask about planets and do to them, by name.
 //! - `editing`: how those panels change the planet.
 //! - `document`: the open file, its steps to undo, and saving it.
 //! - `disk`: reading and writing that file.
@@ -41,6 +42,7 @@ mod scene;
 mod start;
 pub mod thumbnail;
 mod toolbar;
+pub mod tools;
 
 pub use panel::PlanetEditor;
 pub use provider::{PROVIDER_ID, PlanetEditorProvider};

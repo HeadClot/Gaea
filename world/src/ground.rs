@@ -63,7 +63,7 @@ const PATCHES: [[f64; 2]; 13] = [
 ];
 
 /// What there is to know about a place.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sample {
     /// The ground, above the planet's radius.
     pub height_m: f64,

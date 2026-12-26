@@ -51,6 +51,18 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "gpu")]
+    #[test]
+    fn registers_its_feature() {
+        let features =
+            engine_backend::subsystems::render::helio_renderer::render_features::plugin_features();
+        assert!(
+            features.ids().contains(&"pulsar.terrain"),
+            "features: {:?}",
+            features.ids()
+        );
+    }
+
     /// Every registration of the plugin names this root, so it resolves to
     /// the plugin's id.
     #[test]

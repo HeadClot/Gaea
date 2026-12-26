@@ -24,7 +24,7 @@ pub use shares::LITTLE;
 pub use strokes::MOST_OVER_ONE_PLACE;
 
 /// The relief is at most this much of the radius.
-const MOST_RELIEF: f64 = 0.05;
+pub(crate) const MOST_RELIEF: f64 = 0.05;
 /// The radius a planet is used at, as parts of the one it was designed at.
 const USED_RADIUS: [f64; 2] = [0.5, 2.0];
 

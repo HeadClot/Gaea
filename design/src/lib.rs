@@ -1,5 +1,6 @@
 //! What a planet editor does, without a window, a renderer or an engine.
 //!
+//! - [`about`]: a planet in a few numbers, for others that use one.
 //! - [`camera`]: where the globe is seen from, from far away to eye height.
 //! - [`chart`]: the climate chart.
 //! - [`checks`]: what may be a mistake in a planet, and how to put it right.
@@ -19,6 +20,7 @@
 //! `terrain_world`. Directions are from the planet's middle in its own frame,
 //! north along +Y.
 
+pub mod about;
 pub mod camera;
 pub mod chart;
 pub mod checks;

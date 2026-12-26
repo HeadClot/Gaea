@@ -29,6 +29,7 @@ Terrain.Task.Globe: Open the globe
 Terrain.Task.Map: Work out the flat map
 Terrain.Task.Starts: Draw the starting planets
 
+Terrain.Undo.Climate: "Take over how warm it is"
 Terrain.Undo.Start: "Start from %{name}"
 
 Terrain.Panel.Biomes: Biomes

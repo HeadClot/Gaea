@@ -12,7 +12,7 @@
 //! complain about than before is tried again, and the best is taken.
 
 mod chance;
-mod fresh;
+pub(crate) mod fresh;
 #[cfg(test)]
 mod tests;
 mod vary;

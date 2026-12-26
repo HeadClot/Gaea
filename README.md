@@ -102,10 +102,21 @@ In Orrery, select a planet, moon or rock, open *My own look* and choose a `.plan
 several bodies different land from one file. The body keeps the size it has in Orrery. Without Gaea it stays a plain ball,
 and so it does in Orrery's large and near view, where bodies are too small for real mountains.
 
-What Orrery places on the ground stands at the body's radius, not on the hills yet: it can float above a valley or be
-inside a mountain.
+With both plugins, Orrery also shows a picture of the planet there, with buttons to:
 
-Gaea works on its own too, and doesn't need Orrery.
+- make a **new planet** that suits the body, a desert for a desert world, or **edit** the one it has,
+- take the **climate from the orbit**: how warm its stars and its air keep it.
+
+![New planet gives a lava world in Orrery a file of its own, and Edit planet opens it in Gaea](docs/images/orrery/new-planet.gif)
+*A new planet for a lava world. The loading is cut out.*
+
+![A world moves to a frozen orbit in Orrery; Climate from the orbit freezes its planet in Gaea too](docs/images/orrery/climate-from-orbit.gif)
+*A world moves to a cold orbit, and its planet takes the climate from there.*
+
+Its problem list says when a base hangs in the air or sticks in a mountain, and puts it on the ground.
+
+Each plugin works without the other: Orrery finds Gaea by name while the editor runs. Gaea's tools `planet_describe`,
+`planet_create` and `planet_set_climate` are also there for AI assistants.
 
 ## How it works
 

@@ -470,16 +470,29 @@ heights.
 
 - **Built:** a body names its planet in `look: { "planet_asset": "...", "planet_seed": optional }`, beside the model and
   material it can wear, in place of the terrain settings that the terrain design planned. The radius stays the body's.
-- **Not built:** the rest of this list. Bases stand at the body's radius, not on the hills.
-- The inspector shows a picture of the planet with *Edit planet*, *New planet* and *Choose*. *New planet* starts from the
-  body's look: a desert body gets the desert starting point.
-- **Take climate from the orbit** works out a mean temperature from the star and the distance, and writes it into the
-  planet as one step. It happens only on that button, so moving an orbit never changes finished ground.
-- One file can serve several bodies with different seeds. A check warns when such a planet has painting, because the paint
-  stays while the land under it changes.
-- When a planet changes, Orrery lists the bases standing on it whose ground moved by more than 1 m.
-- Orrery uses only `terrain_api` and the class name, both optional. `terrain_api` gives it a summary of a planet file:
-  main colour, share of sea, air. Without terrain the body stays a ball.
+- **Built:** the inspector shows a picture of the planet with *Edit planet* and *New planet*, below the list to choose one from.
+  *New planet* starts from the body's look: a desert body gets the desert starting point. It gets land of its own, the size of
+  the body and a new file in `assets/planets`.
+- **Built:** *Climate from the orbit* works out a mean temperature from the light of the stars, the distance, how much light
+  the body reflects and how dense its air is, and moves the planet's equator and poles by the same amount. That is one step in
+  the planet's own tab, not saved. It happens only on that button, so moving an orbit never changes finished ground.
+- **Built:** one file can serve several bodies with different seeds. A check warns when such a planet has painting, because the
+  paint stays while the land under it changes.
+- **Built:** Orrery lists the bases that stand more than 1 m off the ground, with a fix that puts them on it. It compares with the
+  planet as its tab shows it, so changes that are not saved count. It looks when a system is opened or changed, and when you
+  come back to its tab.
+- **How they are connected:** neither plugin links the other. Gaea offers tools to the editor (`editor/src/tools.rs`), as it
+  would to an assistant, and Orrery finds them by name while the editor runs:
+
+  | Tool | What it does |
+  | --- | --- |
+  | `planet_describe` | Name, seed, main colour, share of sea, warmth, air, whether it is painted, and the height of the ground at given places |
+  | `planet_create` | A new file from a starting point. Never writes over another |
+  | `planet_set_climate` | Another mean temperature, as one step in the planet's tab |
+
+  Without Gaea there are no such tools: Orrery leaves the buttons out, asks nothing, and the body stays a ball. Their names,
+  arguments and answers may be added to, never changed. They are for editors only: they use JSON and are looked up by name,
+  so nothing calls them during a frame.
 
 ### Levels, games and other plugins
 
@@ -702,7 +715,9 @@ written over a file that had changed. Each was tried again in the editor or has 
 
 A preset saved from one planet was added to another. Not tried by hand: a planet with many strokes.
 
-**Phase 4 so far.** Randomise with locks is built. [Together with Orrery](#together-with-orrery) is not.
+**Phase 4 so far.** Randomise with locks is built. [Orrery's part](#orrery) is too: Orrery asks Gaea by name, so
+both work without the other.
+Workflow 6, from a click in Orrery to the saved planet, took 12 s with simulated clicks.
 
 It was tried in the editor on 2026-12-26 with simulated clicks, and the saved file was read after each step. The three amounts,
 a locked section, a locked biome, undo, redo and another try after undoing did what this page says. One try took 33 to 268 ms on
@@ -719,7 +734,7 @@ as the height of hills when the new look of the biome was flat. A test now tries
 | Climate and biomes make tiles too slow to build | Measured in phase 1. Climate changes slowly, so it can be calculated on a coarser grid and interpolated, if the grid is fixed for each generator |
 | Planets look alike, since noise is noise | Ground shapes for each biome, then erosion as a later generator |
 | The chart is too abstract for some | Starting points, dropping on the globe and simple choices never need it. The 5-minute test shows whether that is enough |
-| Bases move when a planet is changed | The list in Orrery, before saving |
+| Bases move when a planet is changed | The list in Orrery, also before saving, with a fix |
 | Two editors with half-shared code drift apart | Move the shared parts first (question 5) |
 
 ### Not included
