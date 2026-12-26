@@ -340,6 +340,7 @@ Terrain.Problem.NoRules: "%{name} grows nowhere. No place on this planet fits it
 Terrain.Problem.NotPainted: "%{name} grows nowhere. It has no climate and no rules, and it is not painted."
 Terrain.Problem.LittleLand: "%{name} covers only %{share}% of the land."
 Terrain.Problem.LittlePlanet: "%{name} covers only %{share}% of the planet."
+Terrain.Problem.FixSlot: Give it a number that is free
 Terrain.Problem.FixMaterial: Show the colours of its layers in place of the material
 Terrain.Problem.FixWall: "Lower its ground to %{height} m"
 Terrain.Problem.FixRelief: "Lower the relief to %{relief} m"

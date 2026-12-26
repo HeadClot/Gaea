@@ -1,5 +1,5 @@
 use glam::DVec3;
-use terrain_world::{Patches, Place, ShapeKind, Special};
+use terrain_world::{Biome, Patches, Place, ShapeKind, Special};
 
 use super::*;
 use crate::map;
@@ -97,6 +97,7 @@ fn keys_are_never_shared() {
         Problem::MissingFile {
             file: String::new(),
         },
+        Problem::BadSlot { id: String::new() },
         Problem::UnknownGround { generator: 0 },
         Problem::Wall {
             rise_m: 0.0,
@@ -138,6 +139,39 @@ fn a_missing_material_is_named_once_and_its_color_used() {
     let fixed = fixed(&recipe, finding);
     assert_eq!(look(&fixed), []);
     assert_eq!(fixed.biomes["pine"], recipe.biomes["pine"]);
+}
+
+/// Two people who each add a biome give them the same slot, and git keeps both.
+#[test]
+fn a_biome_with_a_taken_slot_gets_one_of_its_own() {
+    let mut recipe = temperate();
+    let twin = recipe.biomes["grass"].clone();
+    recipe.biomes.insert("zz".to_owned(), twin);
+    let all = found(&recipe);
+    let about: Vec<_> = all
+        .iter()
+        .filter(|finding| matches!(&finding.problem, Problem::BadSlot { id } if id == "zz"))
+        .collect();
+    assert_eq!(about.len(), 1, "{all:?}");
+    let fixed = fixed(&recipe, about[0]);
+    assert_eq!(fixed.biomes["grass"], recipe.biomes["grass"]);
+    assert_ne!(fixed.biomes["zz"].slot, fixed.biomes["grass"].slot);
+    let is_bad = |finding: &Finding| matches!(finding.problem, Problem::BadSlot { .. });
+    assert!(!found(&fixed).iter().any(is_bad));
+}
+
+/// The search for the border of a biome ends, however large the planet is.
+#[test]
+fn a_planet_as_large_as_a_galaxy_is_checked() {
+    let mut recipe = temperate();
+    recipe.design_radius_m = 1.0e18;
+    recipe
+        .biomes
+        .get_mut("grass")
+        .expect("grass")
+        .ground
+        .height_m = 500.0;
+    found(&recipe);
 }
 
 #[test]

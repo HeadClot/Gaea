@@ -224,10 +224,10 @@ impl PlanetEditor {
     /// The name of a field. Numbers change when it is dragged.
     fn label(&self, row: &Row, whose: Whose, cx: &mut Context<Self>) -> impl IntoElement {
         let field = row.field;
-        let start = match (field.control, &row.value) {
-            (Control::Number(_), Value::Number(value)) => Some(*value),
-            _ => None,
-        };
+        let is_number = matches!(
+            (field.control, &row.value),
+            (Control::Number(_), Value::Number(_))
+        );
         let label = div()
             .id(id("label", field, whose))
             .flex_none()
@@ -239,19 +239,19 @@ impl PlanetEditor {
             .when(!self.inspector.pointer.holds_label(), |label| {
                 label.tooltip(move |window, cx| {
                     let mut tip = field_tip(field.key);
-                    if start.is_some() {
+                    if is_number {
                         tip = format!("{tip} {}", t!("Terrain.Inspector.DragTip"));
                     }
                     Tooltip::new(tip).build(window, cx)
                 })
             });
-        let Some(start) = start else {
+        if !is_number {
             return label;
-        };
+        }
         label.cursor(CursorStyle::ResizeLeftRight).on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.take_label(field, whose, start, event.position.x, cx);
+                this.take_label(field, whose, event.position.x, cx);
             }),
         )
     }

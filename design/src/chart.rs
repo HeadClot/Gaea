@@ -7,7 +7,7 @@
 use rayon::prelude::*;
 use terrain_world::{Biome, Color, Ground, Layer, Paint, Place, Recipe, SLOTS};
 
-use crate::edits::{MOISTURE, TEMPERATURE_C};
+use crate::edits::{MOISTURE, TEMPERATURE_C, known};
 use crate::look::{View, colors, paint_color};
 use crate::map::Map;
 
@@ -51,11 +51,14 @@ pub struct Scale([f64; 2]);
 
 impl Scale {
     /// The usual one, or wider for a planet that is hotter or colder than that:
-    /// all its climates and dots are on its chart.
+    /// its climates near the sea and all its dots are on its chart. What is
+    /// colder, on high mountains, is at the side.
     pub fn of(recipe: &Recipe) -> Self {
         const STEP: f64 = 10.0;
         // Nearly as far as the climate strays from what the rules say.
         const MARGIN: f64 = 5.0;
+        // As far as the inspector goes. A file can say more.
+        const MOST: f64 = 1000.0;
         let climate = &recipe.climate;
         let ends = [climate.equator_c, climate.pole_c].into_iter();
         let ends = ends.flat_map(|end| [end - MARGIN, end + MARGIN]);
@@ -64,6 +67,7 @@ impl Scale {
             .map(|dot| dot.climate.temperature_c);
         let [low, high] = TEMPERATURE_C;
         let sound = ends.chain(dots).filter(|value| value.is_finite());
+        let sound = sound.map(|value| value.clamp(-MOST, MOST));
         Self(sound.fold([low, high], |[low, high], value| {
             [
                 low.min((value / STEP).floor() * STEP),
@@ -141,15 +145,8 @@ pub struct Dot {
 /// The biomes that have a place on the chart: those the ground knows, so of two
 /// with one slot only the first.
 pub fn dots(recipe: &Recipe) -> Vec<Dot> {
-    let mut taken = [false; SLOTS];
     let mut dots = Vec::new();
-    for biome in recipe.biomes.values() {
-        let Some(taken) = taken.get_mut(usize::from(biome.slot)) else {
-            continue;
-        };
-        if std::mem::replace(taken, true) {
-            continue;
-        }
+    for (_, biome) in known(recipe) {
         if let Some(place) = &biome.place {
             dots.push(Dot {
                 slot: biome.slot,
@@ -504,6 +501,11 @@ mod tests {
         recipe.climate.equator_c = 460.0;
         assert_eq!(Scale::of(&recipe).ends(), [-50.0, 470.0]);
         assert!((3..=7).contains(&Scale::of(&recipe).marks(7).len()));
+        // A file can say anything.
+        for far in [1.0e12, 1.0e300, -1.0e300] {
+            recipe.climate.equator_c = far;
+            assert!(Scale::of(&recipe).marks(7).len() <= 7);
+        }
         recipe.climate.equator_c = f64::NAN;
         assert_eq!(Scale::of(&recipe), USUAL);
     }

@@ -18,7 +18,7 @@ use gpui::{AppContext as _, Context, Entity, Hsla, Rgba, Subscription, Window};
 use rust_i18n::t;
 use terrain_design::edits;
 use terrain_design::fields::{self, Control, Field, Problem, Row, Value, Whose, Wrote};
-use terrain_world::Color;
+use terrain_world::{Color, Recipe};
 use ui::color_picker::{ColorPickerEvent, ColorPickerState};
 use ui::input::{InputEvent, InputState};
 
@@ -124,6 +124,29 @@ impl PlanetEditor {
         }
         self.inspector.said = None;
         cx.notify();
+    }
+
+    /// Gives up what is being typed if its value has changed meanwhile, or is
+    /// another biome's: the file was changed elsewhere, or a step undone.
+    pub(crate) fn leave_stale_typing(
+        &mut self,
+        before: &Recipe,
+        now: &Recipe,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Typing { field, whose }) = &self.inspector.typing else {
+            return;
+        };
+        let about = |recipe: &Recipe| {
+            let biome = whose.slot().and_then(|slot| edits::biome(recipe, slot));
+            (
+                biome.map(|(id, _)| id.to_owned()),
+                field.read(recipe, *whose),
+            )
+        };
+        if about(before) != about(now) {
+            self.leave_typing(cx);
+        }
     }
 
     /// Changes a value, as one step to undo.

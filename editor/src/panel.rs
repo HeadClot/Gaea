@@ -15,6 +15,7 @@ use gpui::{
 };
 use plugin_editor_api::UndoService;
 use rust_i18n::t;
+use terrain_design::edits;
 use terrain_design::look::{self, View};
 use terrain_design::map::{self, Map};
 use terrain_design::probe::{Probe, probe};
@@ -64,6 +65,8 @@ pub struct PlanetEditor {
     /// What works on the map now, and the sign for it to stop.
     mapping: Option<(Task<()>, Arc<AtomicBool>)>,
     painting: Option<Task<()>>,
+    /// It has to be painted once more after that.
+    paint_again: bool,
     pub(crate) view: View,
     /// The selected biome's slot.
     pub(crate) chosen: Option<u8>,
@@ -136,6 +139,7 @@ impl PlanetEditor {
             map_place: Rc::default(),
             mapping: None,
             painting: None,
+            paint_again: false,
             view: View::default(),
             chosen: None,
             probe: None,
@@ -183,7 +187,14 @@ impl PlanetEditor {
     }
 
     pub(crate) fn shares(&self) -> Option<&Shares> {
-        self.whole().map(|whole| &whole.shares)
+        // Those of a moment ago are better than none, if the biomes are the same.
+        let (recipe, whole) = (self.recipe()?, self.whole.as_deref()?);
+        let slots = |recipe: &Recipe| -> Vec<(String, u8)> {
+            let biomes = recipe.biomes.iter();
+            biomes.map(|(id, biome)| (id.clone(), biome.slot)).collect()
+        };
+        let same = Arc::ptr_eq(recipe, &whole.recipe) || slots(recipe) == slots(&whole.recipe);
+        same.then_some(&whole.shares)
     }
 
     /// The map worked out last, which may still be that of the planet before.
@@ -213,8 +224,18 @@ impl PlanetEditor {
             self.cards.draw(cx);
         }
         let ground = Arc::new(Ground::new(&recipe, recipe.design_radius_m, None));
-        let is_there = |slot: u8| recipe.biomes.values().any(|biome| biome.slot == slot);
-        self.chosen = self.chosen.filter(|slot| is_there(*slot));
+        if let Some(before) = self.recipe().cloned() {
+            self.leave_stale_typing(&before, &recipe, cx);
+            // Another biome may have the slot now, in a file that was changed
+            // elsewhere.
+            let id =
+                |recipe: &Recipe, slot| edits::biome(recipe, slot).map(|(id, _)| id.to_owned());
+            self.chosen = self.chosen.filter(|slot| {
+                let now = id(&recipe, *slot);
+                // One that was just added and selected was not there before.
+                now.is_some() && id(&before, *slot).is_none_or(|was| Some(was) == now)
+            });
+        }
         self.probe = self
             .probe
             .take()
@@ -250,6 +271,11 @@ impl PlanetEditor {
     /// Works out the flat map and the shares. The newest planet wins.
     fn work_out(&mut self, cx: &mut Context<Self>) {
         self.stop_checking();
+        // While the planet is dragged it changes sooner than a map is there, so
+        // each is finished, and then the newest is begun.
+        if self.dragging && self.mapping.is_some() {
+            return;
+        }
         let Some(land) = &self.land else {
             return;
         };
@@ -287,7 +313,11 @@ impl PlanetEditor {
                     this.whole = whole;
                     this.mapping = None;
                     this.paint_map(cx);
-                    this.check_planet(cx);
+                    if this.whole().is_none() {
+                        this.work_out(cx);
+                    } else {
+                        this.check_planet(cx);
+                    }
                     cx.notify();
                 }
             },
@@ -298,6 +328,12 @@ impl PlanetEditor {
     /// Paints the flat map in the colours of the view. Nothing is worked out
     /// again for it.
     fn paint_map(&mut self, cx: &mut Context<Self>) {
+        // Maps can follow each other sooner than one is painted. Each picture is
+        // finished, or none would ever show.
+        if self.painting.is_some() {
+            self.paint_again = true;
+            return;
+        }
         let Some(whole) = self.whole.clone() else {
             return;
         };
@@ -315,6 +351,10 @@ impl PlanetEditor {
                 // Nothing else uses the old one, so its memory is given back.
                 if let Some(old) = std::mem::replace(&mut this.map_picture, picture) {
                     cx.drop_image(old, None);
+                }
+                this.painting = None;
+                if std::mem::take(&mut this.paint_again) {
+                    this.paint_map(cx);
                 }
                 cx.notify();
             },

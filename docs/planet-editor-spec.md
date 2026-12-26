@@ -136,8 +136,9 @@ full.
 - Moving the pointer over the globe or the flat map moves a cross on the chart. Pointing at the chart says which biome
   grows in that climate, and marks nothing on the globe: one climate can be in many places.
 
-The chart goes from -50 to 50 °C. For a hotter or colder planet it is wider, so that all its climates and dots are on it. It
-keeps its scale while a dot is dragged.
+The chart goes from -50 to 50 °C. For a hotter or colder planet it is wider, so that its climates near the sea and all
+its dots are on it. High mountains can be colder than that, and their haze is at the chart's side. The chart keeps its scale
+while a dot is dragged.
 
 Special biomes are not on the chart. They are in their own list, in order, with the topmost winning.
 
@@ -479,6 +480,7 @@ Each has a fixed key, a sentence, and a fix where one is possible.
 | --- | --- | --- |
 | A biome never appears, or covers under 0.5% | Info | Move its dot to the nearest climate the planet has |
 | A material file is missing | Error | Use the colour |
+| Two biomes have the same slot, as after git merged two new ones | Error | Give one a free slot |
 | Made with a generator this engine does not have | Error | |
 | A biome's ground is so high that its border is a wall | Warning | Lower it, or widen the blend |
 | Relief is more than 5% of the radius | Warning | Lower the relief |
@@ -650,7 +652,7 @@ Not measured: another starting point until it is complete, the editor's drawing 
 map alone on a quiet computer. More numbers are under [Budgets](#budgets).
 
 **Phase 3 so far.** The climate chart, the inspector, the biome list with search and +, 24 built-in presets, a project's own
-presets, nine checks, six of them with a fix, and the problem list. Everything that changes a planet is one step to undo,
+presets, ten checks, seven of them with a fix, and the problem list. Everything that changes a planet is one step to undo,
 however long a drag is.
 
 It was tried in the editor on 2026-12-26 on the same busy computer, with simulated clicks. After each step the saved file was
@@ -662,16 +664,23 @@ a biome that was just added could be out of sight in the list, and the haze hid 
 
 | What | Measured | Target |
 | --- | --- | --- |
-| Globe while a dot is dragged, from orbit | A new picture every 0.15 s, at worst 0.32 s | 0.1 s |
-| Full detail after release, from orbit | 0.46 s | 0.5 s |
-| Full detail after release, on the ground | 1% of the picture still changes, for 2.2 s | 1 s |
+| Globe while a dot is dragged, from orbit | A new picture every 0.13 to 0.15 s, but see below | 0.1 s |
+| Flat map and shares while a dot is dragged | New every 0.1 to 0.2 s | none |
+| Full detail after release, from orbit | 0.3 to 0.5 s | 0.5 s |
+| Full detail after release, on the ground | On sand nothing changed any more. On ice, before the last fix, 1% of the picture changed for 2.2 s | 1 s |
 | Flat map in full after release | 0.1 s | none |
 | The chart's colours, and its haze, in a task | 2 to 3 ms each | none |
 
-The first number counts pictures that were taken of the window every 0.08 s, so the globe can be faster than that. The targets
-for dragging and for the ground have not been met on a computer whose cores were all busy, and need a quiet one.
+The window of the test was in the background, where the engine draws at most 8 pictures a second. So the first number is that
+limit, and the target for dragging still has to be measured in a window in front.
 
-Not tried by hand: a project's presets on another planet of it, and a planet with many strokes.
+A review of the code then found eight faults, which are fixed. The worst: two biomes with the same slot, as git makes them when
+two people each add one, could not be told apart, and removing one removed the other. The others: a temperature or a radius
+beyond all sense in a file could stop the editor, a drag that ended still had the planet of a moment before built in full, the
+flat map stood still during a drag, a typed number was lost when its name was then dragged, and text that was half typed was
+written over a file that had changed. Each was tried again in the editor or has a test.
+
+A preset saved from one planet was added to another. Not tried by hand: a planet with many strokes.
 
 ### Risks
 

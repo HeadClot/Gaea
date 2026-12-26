@@ -88,6 +88,11 @@ fn sentence(finding: &Finding, recipe: &Recipe, shares: &Shares) -> String {
         Problem::MissingFile { file } => {
             t!("Terrain.Problem.MissingFile", name = name, file = file)
         }
+        Problem::BadSlot { id } => {
+            let named = recipe.biomes.get(id).map(|biome| biome.name.trim());
+            let name = named.filter(|name| !name.is_empty()).unwrap_or(id);
+            t!("Terrain.File.BadSlot", name = name)
+        }
         Problem::UnknownGround { generator } => {
             t!("Terrain.Problem.UnknownGround", number = generator)
         }
@@ -137,6 +142,7 @@ fn sentence(finding: &Finding, recipe: &Recipe, shares: &Shares) -> String {
 fn told(fix: &Fix) -> String {
     match fix {
         Fix::UseColor { .. } => t!("Terrain.Problem.FixMaterial"),
+        Fix::GiveSlot { .. } => t!("Terrain.Problem.FixSlot"),
         Fix::LowerGround { height_m, .. } => {
             t!("Terrain.Problem.FixWall", height = metres(*height_m))
         }
@@ -424,6 +430,8 @@ mod tests {
             let told = about(problem);
             assert!(told.contains('7') && !told.contains("%{"), "{told}");
         }
+        let id = "grass".to_owned();
+        assert!(about(Problem::BadSlot { id }).contains("Grassland"));
         assert!(!about(Problem::OtherSeed).contains("Terrain."));
     }
 

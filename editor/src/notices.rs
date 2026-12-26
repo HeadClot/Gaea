@@ -5,6 +5,7 @@ use gpui::{
     Window, div,
 };
 use rust_i18n::t;
+use terrain_design::edits;
 use terrain_world::{FileNote, Recipe};
 use ui::button::Button;
 use ui::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
@@ -97,6 +98,10 @@ fn lines(notes: &[FileNote], recipe: &Recipe) -> Vec<String> {
         lines.push(match note {
             FileNote::NewerFormat(_) => t!("Terrain.File.Newer").to_string(),
             FileNote::UnknownGenerator(_) => t!("Terrain.File.Generator").to_string(),
+            // Unless that was put right since.
+            FileNote::BadSlot { biome } if edits::known(recipe).any(|(id, _)| id == biome) => {
+                continue;
+            }
             FileNote::BadSlot { biome } => {
                 let named = recipe.biomes.get(biome).map(|biome| biome.name.as_str());
                 let name = named.filter(|name| !name.is_empty()).unwrap_or(biome);
@@ -126,7 +131,11 @@ mod tests {
         let bad = FileNote::BadSlot {
             biome: "bare".to_owned(),
         };
-        let lines = lines(&[missing("a"), bad, missing("b")], &Recipe::bare());
+        let mut recipe = Recipe::bare();
+        let notes = [missing("a"), bad, missing("b")];
+        assert_eq!(lines(&notes, &recipe).len(), 1, "it has a slot by now");
+        recipe.biomes.get_mut("bare").expect("bare").slot = 99;
+        let lines = lines(&notes, &recipe);
         assert_eq!(lines.len(), 2);
         assert!(lines[0].contains("Bare ground"), "{}", lines[0]);
         assert!(lines[1].contains('2'), "{}", lines[1]);

@@ -62,12 +62,16 @@ impl PlanetEditor {
         &mut self,
         field: &'static Field,
         whose: Whose,
-        start: f64,
         at: Pixels,
         cx: &mut Context<Self>,
     ) {
         self.finish_typing(cx);
         self.inspector.said = None;
+        // What was typed is in the document before the panels hear of it.
+        let value = field.read(self.document.read(cx).recipe(), whose);
+        let Some(Value::Number(start)) = value else {
+            return;
+        };
         self.inspector.pointer.label = Some(Label {
             field,
             whose,

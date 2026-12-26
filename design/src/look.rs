@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use terrain_world::{Biome, Color, Ground, Paint, Recipe, SLOTS, Shows};
 
+use crate::edits;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum View {
     #[default]
@@ -119,7 +121,7 @@ fn steps(ramp: Ramp) -> [Color; SLOTS] {
 pub fn colors(recipe: &Recipe, view: View, chosen: Option<u8>) -> [Color; SLOTS] {
     let of_biomes = |color: &dyn Fn(&Biome) -> Color| {
         let mut out = [NOTHING; SLOTS];
-        for biome in recipe.biomes.values() {
+        for (_, biome) in edits::known(recipe) {
             if let Some(slot) = out.get_mut(usize::from(biome.slot)) {
                 *slot = color(biome);
             }

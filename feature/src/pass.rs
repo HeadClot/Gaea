@@ -159,6 +159,8 @@ struct Shown {
 struct Look {
     ground: Arc<Ground>,
     recipe: Arc<Recipe>,
+    /// It changes all the time, so it is drawn with fewer tiles.
+    coarse: bool,
 }
 
 impl Look {
@@ -169,8 +171,10 @@ impl Look {
     /// What to build now, when this is the newest look and `next` was being built.
     /// What was begun is finished first: a planet that is dragged changes sooner
     /// than its tiles are there, and would else stay as it was until it is let go.
+    /// Then nobody waits for what it was on the way.
     fn or_begun(self, next: Option<Self>) -> Self {
-        next.filter(|next| !next.is_same_ground(&self))
+        let is_late = |next: &Self| next.coarse && !self.coarse;
+        next.filter(|next| !next.is_same_ground(&self) && !is_late(next))
             .unwrap_or(self)
     }
 
@@ -432,6 +436,7 @@ impl RenderPass for TerrainPass {
             let newest = Look {
                 ground: planet.ground.clone(),
                 recipe: planet.recipe.clone(),
+                coarse: planet.coarse,
             };
             // Unless the newest is the one that is shown: a change was undone.
             let begun = was.as_mut().and_then(|was| {
@@ -651,6 +656,7 @@ mod tests {
         let look = |recipe: &Recipe| Look {
             ground: Arc::new(Ground::new(recipe, recipe.design_radius_m, None)),
             recipe: Arc::new(recipe.clone()),
+            coarse: false,
         };
         let was = look(&recipe);
         let mut recoloured = recipe.clone();
@@ -681,6 +687,18 @@ mod tests {
         };
         assert!(Arc::ptr_eq(&built(&repainted).recipe, &was.recipe));
         assert!(was.clone().or_begun(None).is_same_ground(&was));
+        // One from the middle of a drag is given up when the drag ends.
+        let dragged = Look {
+            coarse: true,
+            ..other.clone()
+        };
+        let build = |newest: Look| newest.or_begun(Some(dragged.clone()));
+        assert!(build(was.clone()).is_same_ground(&was));
+        let on = Look {
+            coarse: true,
+            ..was.clone()
+        };
+        assert!(build(on).is_same_ground(&other));
     }
 
     /// The rows are written as they lie in memory.

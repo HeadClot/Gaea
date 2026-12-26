@@ -458,9 +458,12 @@ impl PlanetEditor {
     ) {
         // The button may have come up where nobody was told.
         self.chart_released(cx);
-        let Some(recipe) = self.recipe().cloned() else {
+        self.finish_typing(cx);
+        if self.recipe().is_none() {
             return;
-        };
+        }
+        // What was typed is in the document before the panels hear of it.
+        let recipe = self.document.read(cx).recipe().clone();
         let plot = plot(self.chart.place.get());
         let (at, size) = within(plot, event.position);
         let dots = chart::dots(&recipe);

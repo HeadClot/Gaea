@@ -99,9 +99,10 @@ impl PlanetEditor {
         };
         let search = self.search_field(window, cx);
         let words = search.read(cx).value();
-        let mut chart: Vec<&Biome> = recipe
-            .biomes
-            .values()
+        // One with a slot that is taken has no row: a row is about a slot. The
+        // problems tell of it.
+        let mut chart: Vec<&Biome> = edits::known(&recipe)
+            .map(|(_, biome)| biome)
             .filter(|biome| biome.special.is_none())
             .collect();
         chart.sort_by(|a, b| a.name.cmp(&b.name));

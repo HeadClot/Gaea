@@ -136,7 +136,11 @@ fn edge(
     if half < 0.2 || share(outside) >= half {
         return None;
     }
-    while inside.distance(outside) * ground.radius() > HALF_STEP_M {
+    // On a huge planet no two places are as near as that.
+    for _ in 0..64 {
+        if inside.distance(outside) * ground.radius() <= HALF_STEP_M {
+            break;
+        }
         let middle = (inside + outside).normalize();
         if share(middle) >= half {
             inside = middle;

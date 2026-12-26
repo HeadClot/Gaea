@@ -14,9 +14,9 @@ mod walls;
 
 use std::collections::BTreeSet;
 
-use terrain_world::{Biome, GENERATOR, Ground, Recipe, SLOTS, Stroke, StrokeKind};
+use terrain_world::{GENERATOR, Ground, Recipe, Stroke, StrokeKind};
 
-use crate::edits;
+use crate::edits::{self, known};
 use crate::map::Map;
 use crate::shares::Shares;
 
@@ -45,6 +45,11 @@ pub enum Problem {
     /// A layer names a material that is not there.
     MissingFile {
         file: String,
+    },
+    /// The biome's slot is another one's, or there is none like it, so it is shown
+    /// nowhere.
+    BadSlot {
+        id: String,
     },
     /// The planet needs rules for its ground that this version does not have.
     UnknownGround {
@@ -96,6 +101,7 @@ impl Problem {
     pub fn key(&self) -> &'static str {
         match self {
             Self::MissingFile { .. } => "missing_file",
+            Self::BadSlot { .. } => "bad_slot",
             Self::UnknownGround { .. } => "unknown_ground",
             Self::Wall { .. } => "wall",
             Self::HighRelief { .. } => "high_relief",
@@ -109,7 +115,9 @@ impl Problem {
 
     pub fn level(&self) -> Level {
         match self {
-            Self::MissingFile { .. } | Self::UnknownGround { .. } => Level::Error,
+            Self::MissingFile { .. } | Self::BadSlot { .. } | Self::UnknownGround { .. } => {
+                Level::Error
+            }
             Self::Wall { .. }
             | Self::HighRelief { .. }
             | Self::ManyStrokes { .. }
@@ -127,6 +135,10 @@ pub enum Fix {
     UseColor {
         slot: u8,
         file: String,
+    },
+    /// Gives a biome a slot that is free.
+    GiveSlot {
+        id: String,
     },
     LowerGround {
         slot: u8,
@@ -155,6 +167,12 @@ impl Fix {
                 let layers = biome.into_iter().flat_map(|biome| &mut biome.layers);
                 for layer in layers.filter(|layer| layer.material_asset == *file) {
                     layer.material_asset.clear();
+                }
+            }
+            Self::GiveSlot { id } => {
+                let free = edits::free_slot(recipe);
+                if let (Some(free), Some(biome)) = (free, recipe.biomes.get_mut(id)) {
+                    biome.slot = free;
                 }
             }
             Self::LowerGround { slot, height_m } => {
@@ -237,15 +255,6 @@ pub fn check(subject: &Subject<'_>, wanted: &(dyn Fn() -> bool + Sync)) -> Optio
     Some(found)
 }
 
-/// The biomes the ground knows: of two with one slot only the first.
-fn known(recipe: &Recipe) -> impl Iterator<Item = (&String, &Biome)> {
-    let mut taken = [false; SLOTS];
-    recipe.biomes.iter().filter(move |(_, biome)| {
-        let slot = taken.get_mut(usize::from(biome.slot));
-        slot.is_some_and(|slot| !std::mem::replace(slot, true))
-    })
-}
-
 /// Strokes that do something, and where they are in the file.
 fn shown(recipe: &Recipe) -> impl Iterator<Item = (usize, &Stroke)> {
     recipe.strokes.iter().enumerate().filter(|(_, stroke)| {
@@ -271,6 +280,12 @@ fn whole_planet(subject: &Subject<'_>) -> Vec<Finding> {
     if !(1..=GENERATOR).contains(&recipe.generator) {
         let generator = recipe.generator;
         say(Problem::UnknownGround { generator }, None);
+    }
+    let has_slot: BTreeSet<&String> = known(recipe).map(|(id, _)| id).collect();
+    let is_room = edits::free_slot(recipe).is_some();
+    for id in recipe.biomes.keys().filter(|id| !has_slot.contains(id)) {
+        let fix = is_room.then(|| Fix::GiveSlot { id: id.clone() });
+        say(Problem::BadSlot { id: id.clone() }, fix);
     }
     let (relief_m, designed_m) = (recipe.land.relief_m, recipe.design_radius_m);
     let most_m = designed_m.max(0.0) * MOST_RELIEF;

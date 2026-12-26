@@ -16,6 +16,15 @@ pub const STEEP_DEG: [f64; 2] = [35.0, 90.0];
 /// How much of the ground new patches cover.
 pub const PATCH_AMOUNT: f64 = 0.2;
 
+/// The biomes the ground knows: of two with one slot only the first.
+pub fn known(recipe: &Recipe) -> impl Iterator<Item = (&String, &Biome)> {
+    let mut taken = [false; SLOTS];
+    recipe.biomes.iter().filter(move |(_, biome)| {
+        let slot = taken.get_mut(usize::from(biome.slot));
+        slot.is_some_and(|slot| !std::mem::replace(slot, true))
+    })
+}
+
 /// The biome with this slot, and its id.
 pub fn biome(recipe: &Recipe, slot: u8) -> Option<(&str, &Biome)> {
     let found = recipe.biomes.iter().find(|(_, biome)| biome.slot == slot);
@@ -79,9 +88,7 @@ pub fn remove(recipe: &mut Recipe, slot: u8) -> Option<Biome> {
 
 /// The slots of the special biomes, the topmost first.
 pub fn specials(recipe: &Recipe) -> Vec<u8> {
-    let mut found: Vec<(i32, &String, u8)> = recipe
-        .biomes
-        .iter()
+    let mut found: Vec<(i32, &String, u8)> = known(recipe)
         .filter_map(|(id, biome)| Some((biome.special.as_ref()?.order, id, biome.slot)))
         .collect();
     found.sort();
@@ -278,6 +285,20 @@ mod tests {
         );
         remove(&mut recipe, copy).unwrap();
         assert_eq!(recipe, old);
+    }
+
+    #[test]
+    fn a_biome_with_a_taken_slot_is_in_no_list() {
+        let mut recipe = temperate();
+        let before = specials(&recipe);
+        let mut twin = recipe.biomes["peaks"].clone();
+        recipe.biomes.insert("zz".to_owned(), twin.clone());
+        twin.slot = SLOTS as u8;
+        recipe.biomes.insert("zzz".to_owned(), twin);
+        assert_eq!(specials(&recipe), before);
+        assert!(known(&recipe).all(|(id, _)| !id.starts_with("zz")));
+        let slots = known(&recipe).map(|(_, biome)| biome.slot);
+        assert!(slots.eq(known(&temperate()).map(|(_, biome)| biome.slot)));
     }
 
     #[test]
