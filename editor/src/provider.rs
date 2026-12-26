@@ -1,4 +1,4 @@
-//! The `.planet` file type and the editor that opens it.
+//! The `.planet` and `.biome` file types and the editor that opens them.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use gpui::{App, AppContext as _, Window};
 use plugin_editor_api::*;
 use plugin_manager::{BuiltinEditorProvider, EditorContext};
 use rust_i18n::t;
-use terrain_design::starts;
+use terrain_design::{presets, starts};
 use terrain_world::{EXTENSION, Recipe};
 use ui::IconName;
 use ui::dock::PanelView;
@@ -16,10 +16,12 @@ use crate::PlanetEditor;
 
 /// The provider's id (the registration's).
 pub const PROVIDER_ID: &str = "com.pulsar.planet-editor";
+/// The files it opens.
+pub const EXTENSIONS: [&str; 2] = [EXTENSION, presets::EXTENSION];
 const EDITOR_ID: &str = "planet-editor";
 pub(crate) const ICON: IconName = IconName::PlanetSat;
 
-/// Opens `.planet` files.
+/// Opens `.planet` and `.biome` files.
 pub struct PlanetEditorProvider;
 
 impl PlanetEditorProvider {
@@ -64,7 +66,7 @@ impl BuiltinEditorProvider for PlanetEditorProvider {
     }
 
     fn file_types(&self) -> Vec<FileTypeDefinition> {
-        vec![FileTypeDefinition {
+        let planet = FileTypeDefinition {
             id: FileTypeId::new(EXTENSION),
             extension: EXTENSION.to_owned(),
             display_name: t!("Terrain.Tab.Name").to_string(),
@@ -75,14 +77,29 @@ impl BuiltinEditorProvider for PlanetEditorProvider {
             creation_directory: None,
             cook,
             categories: vec!["World".to_owned()],
-        }]
+        };
+        let [assets, folder] = presets::FOLDER;
+        let preset = FileTypeDefinition {
+            id: FileTypeId::new(presets::EXTENSION),
+            extension: presets::EXTENSION.to_owned(),
+            display_name: t!("Terrain.Tab.Preset").to_string(),
+            icon: IconName::Leaf,
+            color: gpui::rgb(0x8F_B8_5A).into(),
+            structure: FileStructure::Standalone,
+            default_content: serde_json::to_value(presets::new_file()).unwrap_or_default(),
+            // Where every planet finds it.
+            creation_directory: Some(format!("{assets}/{folder}")),
+            cook: file_types::copy_file_for_cook,
+            categories: vec!["World".to_owned()],
+        };
+        vec![planet, preset]
     }
 
     fn editors(&self) -> Vec<EditorMetadata> {
         vec![EditorMetadata {
             id: EditorId::new(EDITOR_ID),
             display_name: t!("Terrain.Tab.Editor").to_string(),
-            supported_file_types: vec![FileTypeId::new(EXTENSION)],
+            supported_file_types: EXTENSIONS.map(FileTypeId::new).into(),
         }]
     }
 
@@ -117,6 +134,9 @@ mod tests {
         let loaded = terrain_world::from_text(&text).expect("the new file reads back");
         assert_eq!(loaded.recipe, starts::new_file());
         assert_eq!(loaded.notes, []);
+        assert!(types[1].is_creatable());
+        let text = types[1].default_content.to_string();
+        assert_eq!(presets::from_text(&text).ok(), Some(presets::new_file()));
     }
 
     #[test]

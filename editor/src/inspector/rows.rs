@@ -95,10 +95,16 @@ impl PlanetEditor {
         let Some(recipe) = self.recipe().cloned() else {
             return div().into_any_element();
         };
+        // A place among other biomes only means something on a planet of theirs.
+        let is_preset = self.is_preset(cx);
+        let is_shown = |row: &Row| !(is_preset && row.field.key == "position");
         let parts: Vec<(Whose, Vec<Row>)> = self
             .inspected()
             .into_iter()
-            .map(|whose| (whose, fields::rows(&recipe, whose).collect()))
+            .map(|whose| {
+                let rows = fields::rows(&recipe, whose).filter(is_shown);
+                (whose, rows.collect())
+            })
             .collect();
         for (whose, rows) in &parts {
             for row in rows {
@@ -137,7 +143,9 @@ impl PlanetEditor {
         let Some((_, biome)) = self.chosen_biome() else {
             return faint(t!("Terrain.Inspector.Planet").to_string(), cx);
         };
-        let share = self.shares().map(|shares| shares.share(biome.slot));
+        // The planet of a preset says nothing about how much there will be of it.
+        let shares = self.shares().filter(|_| !self.is_preset(cx));
+        let share = shares.map(|shares| shares.share(biome.slot));
         let text = match share {
             Some(Share::OfLand(share)) => {
                 t!("Terrain.Inspector.OfLand", share = percent(share)).to_string()
@@ -224,6 +232,9 @@ impl PlanetEditor {
         [keys, all]: [Vec<&'static str>; 2],
         cx: &mut Context<Self>,
     ) -> Option<Button> {
+        if self.is_preset(cx) {
+            return None;
+        }
         let first = *keys.first()?;
         let on = keys.iter().all(|key| locks::is_locked(recipe, whose, key));
         let by_biome = is_whole(recipe, whose);
@@ -257,7 +268,7 @@ impl PlanetEditor {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         // The layers of a biome have one lock together.
-        if matches!(whose, Whose::Layer(..)) {
+        if matches!(whose, Whose::Layer(..)) || self.is_preset(cx) {
             return None;
         }
         if !locks::can_lock(field) {

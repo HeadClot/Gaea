@@ -1,6 +1,7 @@
 # terrain plugin, editor UI - es
 
 Terrain.Tab.Name: "Planeta"
+Terrain.Tab.Preset: "Preajuste de bioma"
 Terrain.Tab.Loading: "Abriendo..."
 Terrain.Tab.Editor: "Editor de planetas"
 

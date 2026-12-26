@@ -10,6 +10,7 @@ use terrain_world::{Biome, Ground, Place, Recipe, Special, Stroke, StrokeKind};
 
 use crate::edits;
 use crate::probe::Probe;
+use crate::starts::Start;
 
 /// The extension of a preset's file.
 pub const EXTENSION: &str = "biome";
@@ -62,6 +63,41 @@ pub fn to_text(preset: &Biome) -> Result<String, serde_json::Error> {
     let mut text = serde_json::to_string_pretty(preset)?;
     text.push('\n');
     from_text(&text).map(|_| text)
+}
+
+/// The biome's id on the planet that shows a preset.
+const SHOWN: &str = "preset";
+/// No planet is this cold, so what grows there is only where nothing else is.
+const NOWHERE_C: f64 = -1000.0;
+
+/// A planet to look at a preset on. One with a climate covers all of it. A
+/// special one grows where its rules hold, on bare ground.
+pub fn planet_of(preset: &Biome) -> Recipe {
+    let mut recipe = Start::Empty.recipe(0);
+    for biome in recipe.biomes.values_mut() {
+        if let Some(place) = &mut biome.place {
+            place.temperature_c = NOWHERE_C;
+        }
+    }
+    // An almost empty planet has room.
+    let _ = add(&mut recipe, SHOWN, preset, Where::AsItIs);
+    recipe
+}
+
+/// The preset that such a planet shows.
+pub fn on_planet(recipe: &Recipe) -> Option<&Biome> {
+    recipe.biomes.get(SHOWN)
+}
+
+/// What a newly created preset's file holds. Without a name it is called as its
+/// file is.
+pub fn new_file() -> Biome {
+    let mut preset = built_in()
+        .first()
+        .map(|preset| Biome::clone(preset))
+        .unwrap_or_default();
+    preset.name.clear();
+    preset
 }
 
 /// The name of the file for a preset called `name`, which every system allows.
@@ -289,6 +325,37 @@ mod tests {
             assert!(preset.other.is_empty() && preset.ground.other.is_empty());
             assert_eq!(**preset, of(preset), "{name}");
         }
+    }
+
+    #[test]
+    fn a_planet_shows_a_preset_and_gives_it_back() {
+        built_in().par_iter().for_each(|preset| {
+            let name = &preset.name;
+            let recipe = planet_of(preset);
+            let shown = on_planet(&recipe).expect(name);
+            assert_eq!(of(shown), **preset, "{name}");
+            if !is_special(preset) {
+                assert!(share(&recipe, shown.slot) > 0.999, "{name}");
+            }
+        });
+        // The rest is bare ground, not nothing.
+        let recipe = planet_of(preset("Sea floor"));
+        let shown = share(&recipe, on_planet(&recipe).expect("shown").slot);
+        let rest: f64 = recipe
+            .biomes
+            .values()
+            .map(|it| share(&recipe, it.slot))
+            .sum();
+        assert!(shown > 0.05 && shown < 0.95, "{shown}");
+        assert!(rest > 0.999, "{rest}");
+    }
+
+    #[test]
+    fn a_new_file_reads_back_and_has_no_name() {
+        let text = to_text(&new_file()).expect("writes");
+        let read = from_text(&text).expect("reads");
+        assert_eq!(read, new_file());
+        assert!(read.name.is_empty() && !read.layers.is_empty());
     }
 
     #[test]

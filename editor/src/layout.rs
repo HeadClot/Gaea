@@ -106,10 +106,12 @@ impl Render for PartPanel {
 }
 
 /// The biomes above the presets on the left, the globe with the chart and the map
-/// below it, and the inspector on the right. The problems are behind the map.
+/// below it, and the inspector on the right. The problems are behind the map. A
+/// preset is one biome, so it only has the globe and the inspector.
 fn arrange(
     editor: &WeakEntity<PlanetEditor>,
     area: &Entity<DockArea>,
+    is_preset: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -130,19 +132,24 @@ fn arrange(
         let panels = parts.iter().map(panel).collect();
         DockItem::tabs(panels, Some(0), &dock, window, cx)
     };
+    let globe = tabs(&[Part::Globe], window, cx);
+    let inspector = tabs(&[Part::Inspector], window, cx);
+    area.update(cx, |area, cx| {
+        area.set_center(globe, window, cx);
+        area.set_right_dock(inspector, Some(px(INSPECTOR_WIDTH)), true, window, cx);
+    });
+    if is_preset {
+        return;
+    }
     let biomes = tabs(&[Part::Biomes], window, cx);
     let presets = tabs(&[Part::Presets], window, cx);
-    let globe = tabs(&[Part::Globe], window, cx);
     let chart = tabs(&[Part::Chart], window, cx);
     let map = tabs(&[Part::Map, Part::Problems], window, cx);
-    let inspector = tabs(&[Part::Inspector], window, cx);
     let left = DockItem::split(Axis::Vertical, vec![biomes, presets], &dock, window, cx);
     let bottom = DockItem::split(Axis::Horizontal, vec![chart, map], &dock, window, cx);
     area.update(cx, |area, cx| {
-        area.set_center(globe, window, cx);
         area.set_left_dock(left, Some(px(BIOMES_WIDTH)), true, window, cx);
         area.set_bottom_dock(bottom, Some(px(BOTTOM_HEIGHT)), true, window, cx);
-        area.set_right_dock(inspector, Some(px(INSPECTOR_WIDTH)), true, window, cx);
     });
 }
 
@@ -155,7 +162,8 @@ impl PlanetEditor {
         let workspace =
             cx.new(|cx| Workspace::new_with_channel("planet-workspace", CHANNEL, window, cx));
         let area = workspace.read(cx).dock_area().clone();
-        arrange(&cx.entity().downgrade(), &area, window, cx);
+        let is_preset = self.is_preset(cx);
+        arrange(&cx.entity().downgrade(), &area, is_preset, window, cx);
         self.workspace = Some(workspace.clone());
         workspace
     }
@@ -164,7 +172,8 @@ impl PlanetEditor {
     pub fn reset_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(workspace) = &self.workspace {
             let area = workspace.read(cx).dock_area().clone();
-            arrange(&cx.entity().downgrade(), &area, window, cx);
+            let is_preset = self.is_preset(cx);
+            arrange(&cx.entity().downgrade(), &area, is_preset, window, cx);
             // The panel that had the keys is gone.
             window.focus(&self.focus_handle(cx), cx);
         }

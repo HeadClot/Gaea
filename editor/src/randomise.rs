@@ -138,8 +138,8 @@ impl PlanetEditor {
     }
 
     pub(crate) fn toggle_randomise(&mut self, cx: &mut Context<Self>) {
-        // The page of starting planets has no place for it.
-        if self.starting {
+        // The page of starting planets and a preset have no place for it.
+        if self.starting || self.is_preset(cx) {
             return;
         }
         self.randomise.open = !self.randomise.open;
@@ -376,6 +376,10 @@ impl PlanetEditor {
         slot: u8,
         cx: &mut Context<Self>,
     ) -> Option<Button> {
+        // Nothing is made at random from a preset.
+        if self.is_preset(cx) {
+            return None;
+        }
         let whose = Whose::Biome(slot);
         let recipe = self.recipe()?;
         let (_, biome) = terrain_design::edits::biome(recipe, slot)?;

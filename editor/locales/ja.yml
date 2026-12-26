@@ -1,6 +1,7 @@
 # terrain plugin, editor UI - ja
 
 Terrain.Tab.Name: "惑星"
+Terrain.Tab.Preset: "バイオームのプリセット"
 Terrain.Tab.Loading: "開いています..."
 Terrain.Tab.Editor: "惑星エディター"
 

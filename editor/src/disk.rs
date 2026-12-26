@@ -1,11 +1,22 @@
 //! Reading and writing the file. Everything here waits for the disk, so it only
 //! runs in tasks.
+//!
+//! The file of a preset holds one biome. The tab shows it on a planet made for
+//! it, and only the biome is written.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
 use engine_fs::virtual_fs;
+use rust_i18n::t;
+use terrain_design::presets;
 use terrain_world::{Loaded, Recipe};
+
+/// Whether the file is a preset and no planet.
+pub(crate) fn is_preset(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(presets::EXTENSION))
+}
 
 /// Tells whether a file is still the one that was read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,15 +39,39 @@ fn bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
     read.map(Some).map_err(|error| error.to_string())
 }
 
-fn read(bytes: Vec<u8>) -> Result<Loaded, String> {
+fn read(path: &Path, bytes: Vec<u8>) -> Result<Loaded, String> {
+    let is_preset = is_preset(path);
+    if is_preset && bytes.len() as u64 > presets::MOST_BYTES {
+        return Err(t!("Terrain.Presets.TooLarge").to_string());
+    }
     let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
+    if is_preset {
+        let preset = presets::from_text(&text).map_err(|error| error.to_string())?;
+        return Ok(Loaded {
+            recipe: presets::planet_of(&preset),
+            notes: Vec::new(),
+        });
+    }
     terrain_world::from_text(&text).map_err(|error| error.to_string())
+}
+
+/// The text of the file for what the tab shows.
+fn write(path: &Path, recipe: &Recipe) -> Result<String, String> {
+    if !is_preset(path) {
+        return terrain_world::to_text(recipe).map_err(|error| error.to_string());
+    }
+    let preset = presets::on_planet(recipe).ok_or("the biome is gone")?;
+    let text = presets::to_text(&presets::of(preset)).map_err(|error| error.to_string())?;
+    if text.len() as u64 > presets::MOST_BYTES {
+        return Err(t!("Terrain.Presets.TooLarge").to_string());
+    }
+    Ok(text)
 }
 
 pub(crate) fn open(path: &Path) -> Result<(Loaded, Print), String> {
     let bytes = bytes(path)?.ok_or("it is not there any more")?;
     let print = Print::of(&bytes);
-    Ok((read(bytes)?, print))
+    Ok((read(path, bytes)?, print))
 }
 
 /// What became of a file since it was read.
@@ -55,7 +90,7 @@ pub(crate) fn look(path: &Path, base: Option<Print>) -> Result<Look, String> {
     Ok(if Some(print) == base {
         Look::Same
     } else {
-        Look::Changed(print, read(bytes).map(Box::new))
+        Look::Changed(print, read(path, bytes).map(Box::new))
     })
 }
 
@@ -73,10 +108,9 @@ pub(crate) enum Saved {
 /// alone when it holds this text already, and when nothing was `edited`: a file
 /// written by hand then keeps its own layout.
 pub(crate) fn save(path: &Path, recipe: &Recipe, base: Option<Print>, edited: bool) -> Saved {
-    let (text, now) = match (terrain_world::to_text(recipe), bytes(path)) {
+    let (text, now) = match (write(path, recipe), bytes(path)) {
         (Ok(text), Ok(now)) => (text, now.map(|bytes| Print::of(&bytes))),
-        (Err(error), _) => return Saved::Failed(error.to_string()),
-        (_, Err(error)) => return Saved::Failed(error),
+        (Err(error), _) | (_, Err(error)) => return Saved::Failed(error),
     };
     let ours = Print::of(text.as_bytes());
     match now {
@@ -126,6 +160,31 @@ mod tests {
         assert_eq!(open(&path).expect("reads").0.recipe, named("mine"));
         virtual_fs::delete_path(&path).expect("deletes");
         assert!(matches!(look(&path, Some(theirs)), Ok(Look::Gone)));
+    }
+
+    #[test]
+    fn a_preset_is_saved_as_the_biome_alone() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("moss.biome");
+        let by_hand = br#"{ "name": "Moss", "smell": "wet" }"#;
+        virtual_fs::write_file(&path, by_hand).expect("writes");
+        let (mut loaded, print) = open(&path).expect("reads");
+        let saved = save(&path, &loaded.recipe, Some(print), false);
+        assert_eq!(saved, Saved::Done(print));
+        assert_eq!(virtual_fs::read_file(&path).expect("reads"), by_hand);
+
+        let shown = loaded.recipe.biomes.get_mut("preset").expect("shown");
+        shown.ground.height_m = 7.0;
+        let saved = save(&path, &loaded.recipe, Some(print), true);
+        assert!(matches!(saved, Saved::Done(_)));
+        let text = virtual_fs::read_to_string(&path).expect("reads");
+        let preset = presets::from_text(&text).expect("still a preset");
+        assert_eq!(
+            (preset.name.as_str(), preset.ground.height_m),
+            ("Moss", 7.0)
+        );
+        assert_eq!(preset.other["smell"], "wet");
+        assert_eq!(open(&path).expect("reads").0.recipe, loaded.recipe);
     }
 
     #[test]

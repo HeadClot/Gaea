@@ -164,6 +164,11 @@ impl Document {
         &self.path
     }
 
+    /// Whether the file is a preset, shown on a planet made for it.
+    pub fn is_preset(&self) -> bool {
+        disk::is_preset(&self.path)
+    }
+
     /// The name of the file.
     pub fn name(&self) -> SharedString {
         let name = self.path.file_name().unwrap_or_default();
@@ -272,6 +277,9 @@ impl Document {
     /// Lets levels show the planet as it is here, for as long as the file does
     /// not hold it.
     fn share(&self) {
+        if self.is_preset() {
+            return; // No level shows it.
+        }
         if self.is_unsaved() {
             library::show_unsaved(&self.path, self.recipe.clone());
         } else {
@@ -340,7 +348,7 @@ impl Document {
         match saved {
             Saved::Done(print) => {
                 self.in_file(print);
-                if !self.is_unsaved() {
+                if !self.is_unsaved() && !self.is_preset() {
                     library::unsaved_was_saved(&self.path);
                 }
             }

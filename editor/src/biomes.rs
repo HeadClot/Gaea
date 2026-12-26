@@ -448,6 +448,9 @@ impl PlanetEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_preset(cx) {
+            return;
+        }
         self.finish_typing(cx);
         let what = t!("Terrain.Biomes.UndoDuplicate", name = self.name_of(slot)).to_string();
         let added = self.edit(what, cx, |recipe| edits::duplicate(recipe, slot, &new_id()));
@@ -475,6 +478,9 @@ impl PlanetEditor {
 
     /// Takes a biome out of the planet. Nothing is selected then.
     pub(crate) fn remove_biome(&mut self, slot: u8, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_preset(cx) {
+            return;
+        }
         // A planet without a biome is one that nobody has begun.
         if self.recipe().is_none_or(|recipe| recipe.biomes.len() <= 1) {
             say(t!("Terrain.Biomes.Last").to_string(), window, cx);
