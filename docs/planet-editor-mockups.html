@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planet editor mockups</title>
+<style>
+/* Tokens: themes/default.json, "Default Dark", as in the engine's mockups/. ?s=1..5 opens one screen. */
+:root{color-scheme:dark;--bg:#0a0a0a;--fg:#fafafa;--soft:#d4d4d4;--mut:#9a9a9a;--line:#262626;--sec:#171717;--blue:#3b82f6;--sel:#1e3a5f;--green:#22c55e;--yellow:#eab308}
+*{box-sizing:border-box}
+body{margin:0;background:#050505;color:var(--fg);font:13px/1.4 "Segoe UI",Arial,sans-serif;padding:16px 20px}
+header{max-width:1440px;margin:0 auto 10px;display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+h1{font-size:16px;margin:0}
+#note{max-width:1440px;margin:10px auto;color:var(--soft);font-size:14px}
+button,select,input{font:inherit;color:inherit}
+button{height:26px;padding:0 10px;border:1px solid transparent;border-radius:5px;background:none;cursor:pointer;white-space:nowrap}
+button:hover{background:#222}button.on{background:#2b2b2b;border-color:#3a3a3a}button.box{border-color:#333}button.pri{background:#fafafa;color:#171717}
+button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+select{height:26px;background:var(--sec);border:1px solid #333;border-radius:5px;padding:0 4px}
+.wrap{overflow-x:auto}
+.win{position:relative;width:1440px;height:860px;margin:0 auto;border:1px solid #333;border-radius:8px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:4px;height:38px;flex:none;padding:0 8px;border-bottom:1px solid var(--line)}
+.bar i{width:1px;height:18px;background:var(--line);margin:0 6px}.sp{flex:1}
+.tabs{display:flex;background:var(--sec);border-bottom:1px solid var(--line)}.tabs span{padding:7px 16px;color:var(--mut)}.tabs .on{background:var(--bg);color:var(--fg)}
+.main{flex:1;display:flex;min-height:0}
+.side{width:250px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+.right{width:290px;flex:none;border-left:1px solid var(--line);overflow:auto}
+.mid{flex:1;display:flex;flex-direction:column;min-width:0}
+.h{background:var(--sec);padding:6px 10px;font-weight:600;flex:none;display:flex;gap:8px;align-items:center}
+.scroll{overflow:auto;flex:1;padding:6px}
+.g{color:var(--mut);margin:8px 4px 3px;font-size:12px}
+.b{display:flex;align-items:center;gap:8px;width:100%;height:27px;padding:0 6px;text-align:left}
+.b.on{background:var(--sel);border-color:transparent}.b span{flex:1;overflow:hidden;text-overflow:ellipsis}.b em{font-style:normal;color:var(--mut);font-size:12px}
+.sw{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0008}
+.pre{display:grid;grid-template-columns:1fr 1fr}.pre .b{cursor:grab}
+.view{position:relative;flex:1;background:#050609;min-height:0;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.low{height:270px;flex:none;display:flex;border-top:1px solid var(--line)}
+.low>div{display:flex;flex-direction:column;min-width:0}.low .c{position:relative;flex:1}.low canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.prob{height:58px;flex:none;border-top:1px solid var(--line)}.prob .h{padding:4px 10px}.prob p{margin:4px 10px}
+.probe{position:absolute;left:12px;bottom:12px;max-width:430px;background:#111c;border:1px solid #333;border-radius:6px;padding:8px 10px}
+.hint{position:absolute;left:12px;top:10px;color:#ddd;text-shadow:0 1px 3px #000}
+.legend{position:absolute;right:12px;top:10px;background:#111c;border:1px solid #333;border-radius:6px;padding:6px 10px;display:none}
+.legend div{width:170px;height:10px;border-radius:3px;margin:4px 0}.legend p{display:flex;justify-content:space-between;margin:0;color:var(--soft);font-size:12px}
+.sec{padding:8px 10px;border-bottom:1px solid var(--line)}.sec h4{margin:0 0 6px;font-size:13px}
+.f{display:flex;align-items:center;gap:6px;margin:5px 0}.f label{width:92px;color:var(--soft);flex:none}.f input[type=range]{flex:1;min-width:0;accent-color:var(--blue)}.f output,.f u{width:52px;text-align:right;text-decoration:none;color:var(--soft)}
+.f b{flex:1;font-weight:400;background:var(--sec);border:1px solid var(--line);border-radius:4px;padding:2px 6px}
+.lk{width:22px;height:22px;padding:0;color:#666;flex:none}.lk.on{color:var(--yellow);background:none;border-color:transparent}
+.lk svg{width:12px;height:12px;vertical-align:-1px}
+.card{position:absolute;right:16px;top:12px;width:270px;background:#141414;border:1px solid #3a3a3a;border-radius:8px;padding:12px;box-shadow:0 8px 30px #000a}
+.card h3{margin:0 0 8px;font-size:14px}.mut{color:var(--mut)}
+.start{position:absolute;inset:0;background:var(--bg);padding:26px 40px;overflow:auto}
+.pics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+.pics button{height:auto;padding:12px;border:1px solid var(--line);background:#0e0e0e;text-align:center}.pics button.on{border-color:var(--blue)}.pics canvas{width:170px;height:170px;display:block;margin:0 auto 8px}
+.brush{display:none;gap:4px;align-items:center}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Planet editor mockups</h1><nav id="nav"></nav><a href="planet-editor-spec.md" style="color:#8ab4ff">The spec</a></header>
+<div class="wrap"><div class="win">
+  <div class="tabs"><span>Level Editor - default</span><span>halcyon.starsystem</span><span class="on">veyra.planet</span></div>
+  <div class="bar">
+    <button data-say="Saves the planet file.">Save</button><button id="undo">Undo</button><button id="redo">Redo</button><i></i>
+    <button id="look">Look</button><button id="paint">Paint</button>
+    <span class="brush" id="brushes"></span><i></i>
+    <button id="orbit">Orbit</button><button id="ground">Ground</button><i></i>
+    <label>View <select id="mode"><option value="n">Natural</option><option value="b">Biomes</option><option value="t">Temperature</option><option value="m">Moisture</option><option value="h">Height</option><option value="p">Painted</option></select></label>
+    <label style="margin-left:8px">Sun <input id="sun" type="range" min="-180" max="180" value="-35" style="width:90px;vertical-align:middle"></label>
+    <span class="sp"></span><button id="rand" class="box">Randomise</button><button class="box" data-say="Puts the planet in the open level.">Put in the level</button>
+  </div>
+  <div class="main">
+    <div class="side">
+      <div class="h">Biomes<span class="sp"></span><button class="box" id="add" style="height:22px">Add</button></div>
+      <div class="scroll" id="list" style="flex:1.5"></div>
+      <div class="h">Presets</div>
+      <div class="scroll"><div class="g">Drag one onto the globe</div><div class="pre" id="presets"></div></div>
+    </div>
+    <div class="mid">
+      <div class="view" id="view"><canvas id="globe" tabindex="0" aria-label="Globe"></canvas>
+        <div class="hint" id="hint"></div>
+        <div class="legend" id="legend"><span></span><div></div><p><b></b><b></b></p></div>
+        <div class="probe" id="probe"></div>
+        <div class="card" id="card" hidden><h3>Randomise</h3>
+          <div class="f"><label>How different</label><select id="much"><option value=".25">A little</option><option value=".6" selected>A lot</option><option value="1">Everything</option></select></div>
+          <div class="f"><label>Seed</label><b id="seed"></b></div>
+          <div class="f"><label>Also painting</label><input type="checkbox" id="alsop"></div>
+          <p class="mut">Locked biomes and values stay as they are.</p>
+          <button class="pri" id="again">Again</button> <button class="box" id="close">Close</button></div>
+      </div>
+      <div class="low"><div style="width:400px;border-right:1px solid var(--line)"><div class="h">Climate chart<span class="sp"></span><span class="mut" style="font-weight:400">haze: climates this planet has</span></div><div class="c"><canvas id="chart" tabindex="0" aria-label="Climate chart"></canvas></div></div>
+        <div style="flex:1"><div class="h">Flat map</div><div class="c"><canvas id="map" tabindex="0" aria-label="Flat map"></canvas></div></div></div>
+      <div class="prob"><div class="h">Problems</div><p id="prob"></p></div>
+    </div>
+    <div class="right"><div class="h">Inspector</div><div id="insp"></div></div>
+    <div class="start" id="start" hidden style="top:71px"><h2 style="margin:0">Start with a planet</h2><p class="mut" style="margin:4px 0">Try as many as you like. Each click can be undone, and everything can be changed later.</p><div class="pics" id="pics"></div><button class="pri" id="keep">Keep this one</button></div>
+  </div>
+</div></div>
+<p id="note" role="status"></p>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,step=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),css=c=>`rgb(${c.map(v=>v|0)})`;
+// ---- The planet, simplified from the spec's steps 1 to 5 ----
+const B=(id,name,col,t,m,r=.4,rough=.3)=>({id,name,col,t,m,r,rough,lock:false});
+const LIB=[B("","Ice","#e8f0f5",-28,45),B("","Tundra","#9aa08a",-10,35),B("","Pine forest","#3f6048",2,62),B("","Grassland","#84a04c",13,48),B("","Leaf forest","#4a7a3a",15,74),B("","Savanna","#b9a24e",25,36),B("","Desert","#d8b06a",28,10,.4,.5),B("","Rainforest","#2c6a34",27,82),B("","Red rock","#b0603c",16,8,.4,.9),B("","Lava field","#4a2620",60,5,.4,.8),B("","Dust","#9c9288",-30,5,.4,.7),B("","Moss","#6f8f3a",5,90)];
+const lib=(n,i)=>({...LIB.find(b=>b.name===n),id:"b"+i});
+const make=(seed,sea,relief,eq,pole,wet,names)=>({seed,sea,relief,eq,pole,wet,locks:{},strokes:[],biomes:names.map(lib),
+  special:[{id:"s1",name:"Beach",col:"#dcc890",lo:-1e9,hi:90},{id:"s2",name:"High peaks",col:"#f4f7fa",lo:3000,hi:1e9}]});
+const STARTS={Temperate:()=>make(11,.5,7,30,-28,0,["Ice","Tundra","Pine forest","Grassland","Leaf forest","Savanna","Desert","Rainforest"]),
+ Desert:()=>make(24,.3,6,36,-5,-28,["Tundra","Savanna","Desert","Red rock"]),Ice:()=>make(5,.42,6,-2,-50,5,["Ice","Tundra","Dust"]),
+ Ocean:()=>make(37,.64,5,28,-5,22,["Pine forest","Leaf forest","Rainforest","Moss"]),Volcanic:()=>make(8,.24,9,75,35,-35,["Lava field","Red rock","Desert"]),
+ "Barren moon":()=>make(52,0,8,-5,-60,-45,["Dust","Red rock"]),"Surprise me":()=>shuffle(STARTS.Temperate(),1,Math.random()*1e5|0),Empty:()=>make(3,.45,6,28,-25,0,["Grassland"])};
+let P=STARTS.Temperate(),sel="b3",yaw=.6,pitch=.25,zoom=1,mode="n",tool="look",brush="m+",size=.13,scene=2,past=[],next=[],cross=null,place=[.5,.35,.79];
+function hash(x,y,z,s){let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1440662683)^Math.imul(s,69069);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296}
+function noise(x,y,z,s){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);x-=X;y-=Y;z-=Z;x*=x*(3-2*x);y*=y*(3-2*y);z*=z*(3-2*z);
+ const l=(a,b,t)=>a+(b-a)*t;return l(l(l(hash(X,Y,Z,s),hash(X+1,Y,Z,s),x),l(hash(X,Y+1,Z,s),hash(X+1,Y+1,Z,s),x),y),l(l(hash(X,Y,Z+1,s),hash(X+1,Y,Z+1,s),x),l(hash(X,Y+1,Z+1,s),hash(X+1,Y+1,Z+1,s),x),y),z)}
+function fbm(d,f,o,s){let v=0,a=.5,n=0;for(let i=0;i<o;i++){v+=a*noise(d[0]*f+7,d[1]*f+7,d[2]*f+7,s+i);n+=a;a*=.5;f*=2.03}return v/n}
+/** Climate, biome weights and height at a direction. Slope never enters, and the detail is always the same: a biome
+ *  must not change as the camera comes closer. */
+function at(d){
+ const fine=5; const s=P.seed*31,c=fbm(d,1.7,fine,s),sea=mix(.28,.72,P.sea),land=P.sea<=0?c-.25:c-sea;
+ const ridge=1-Math.abs(2*fbm(d,4.5,Math.max(2,fine-1),s+50)-1),alt=land*7000*P.relief/7+(land>0?step(.0,.12,land)*step(.84,1,ridge)*520*P.relief:0);
+ const lat=Math.abs(d[1]),n=fbm(d,3.2,3,s+90)-.5;
+ let t=mix(P.eq,P.pole,lat*lat)-Math.max(alt,0)*.0065+n*18;
+ let m=clamp(80-170*lat*(lat<.45?1:0)-(lat>=.45?76-150*(lat-.45)*(lat<.75?1:0)-(lat>=.75?45-60*(lat-.75):0):0),0,100)*.6+22+P.wet+(fbm(d,2.6,3,s+130)-.5)*75-step(0,.16,land)*14;
+ let force=null,painted=0;
+ for(const k of P.strokes){let q=9;for(const p of k.path){const e=(d[0]-p[0])**2+(d[1]-p[1])**2+(d[2]-p[2])**2;if(e<q)q=e}
+  const w=1-step(k.r*.45,k.r,Math.sqrt(q));if(w<=0)continue;
+  painted=Math.max(painted,w);if(k.kind[0]==="t")t+=w*(k.kind[1]==="+"?16:-16);else if(k.kind[0]==="m")m+=w*(k.kind[1]==="+"?45:-45);else force={id:k.kind.slice(1),w}}
+ m=clamp(m,0,100);
+ let low=1e9;const sc=P.biomes.map(b=>{const v=((t-b.t)/10)**2+((m-b.m)/10)**2-b.r*b.r;if(v<low)low=v;return v});
+ let sum=0;const w=sc.map(v=>{const q=Math.max(0,1-(v-low)/.9);sum+=q*q;return q*q}).map(v=>v/sum);
+ const out=P.biomes.map((b,i)=>({b,w:w[i]}));
+ if(P.sea>0&&P.special[0]&&alt>0){const q=1-step(30,110,alt);if(q>0){out.forEach(o=>o.w*=1-q);out.push({b:P.special[0],w:q})}}
+ if(P.special[1]&&P.sea>0){const q=step(3000,3700,alt);if(q>0){out.forEach(o=>o.w*=1-q);out.push({b:P.special[1],w:q})}}
+ if(force){const b=P.biomes.find(b=>b.id===force.id);if(b){out.forEach(o=>o.w*=1-force.w);out.push({b,w:force.w})}}
+ let best=out[0];for(const o of out)if(o.w>best.w)best=o;
+ return{t,m,alt,water:P.sea>0&&alt<=0,out,best:best.b,painted,forced:!!force&&force.w>.5,sc}}
+const ramp=(v,s)=>{v=clamp(v,0,1)*(s.length-1);const i=Math.min(v|0,s.length-2);return s[i].map((c,k)=>mix(c,s[i+1][k],v-i))};
+const RT=["#3b4cc0","#8fb1fe","#dddddd","#f49a7b","#b40426"].map(rgb),RM=["#7a4a1c","#d9c58f","#8fcfc0","#1f6f8b"].map(rgb),RH=["#0b2a4a","#2f6f9f","#4d7a4a","#b59b63","#f2f2f2"].map(rgb);
+const cache={};const col=b=>cache[b.col]||(cache[b.col]=rgb(b.col));
+function color(a,dim){
+ if(mode==="t")return ramp((a.t+40)/80,RT);if(mode==="m")return ramp(a.m/100,RM);if(mode==="h")return ramp((a.alt+4000)/9000,RH);
+ if(mode==="p"){const v=a.water?35:75;return[mix(v,59,a.painted),mix(v,130,a.painted),mix(v,246,a.painted)]}
+ if(a.water){const k=clamp(1+a.alt/2600,0,1),c=a.t<-14?[200,215,225]:[mix(10,42,k),mix(32,108,k),mix(74,140,k)];return dim?c.map(v=>v*.45):c}
+ if(mode==="b"){const c=col(a.best);return dim&&a.best.id!==sel?c.map(v=>v*.3+12):c}
+ let r=0,g=0,b=0;for(const o of a.out){if(o.w<=0)continue;const c=col(o.b);r+=c[0]*o.w;g+=c[1]*o.w;b+=c[2]*o.w}
+ const k=1-clamp(a.alt/16000,0,.25);return dim&&a.best.id!==sel?[r*.32+10,g*.32+10,b*.32+10]:[r*k,g*k,b*k]}
+// ---- Drawing ----
+const turn=(x,y,z)=>{const c=Math.cos(pitch),s=Math.sin(pitch),y1=y*c+z*s,z1=z*c-y*s,a=Math.cos(yaw),b=Math.sin(yaw);return[x*a+z1*b,y1,z1*a-x*b]};
+const back=d=>{const a=Math.cos(yaw),b=Math.sin(yaw),x=d[0]*a-d[2]*b,z1=d[0]*b+d[2]*a,c=Math.cos(pitch),s=Math.sin(pitch);return[x,d[1]*c-z1*s,z1*c+d[1]*s]};
+const buf=document.createElement("canvas");
+function sphere(cv,W,H,R,cx,cy,q,dim){const w=Math.ceil(W/q),h=Math.ceil(H/q);buf.width=w;buf.height=h;const x=buf.getContext("2d"),im=x.createImageData(w,h),p=im.data;
+ const sa=$("sun").value*Math.PI/180,L=[Math.sin(sa)*.9,.35,Math.cos(sa)*.9],ln=Math.hypot(...L),flat=mode!=="n",fine=q>2?4:zoom>2?7:6;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const u=((i+.5)*q-cx)/R,v=(cy-(j+.5)*q)/R,r=u*u+v*v,k=(j*w+i)*4;
+  if(r>=1.06){continue}if(r>=1){const g=1-(Math.sqrt(r)-1)/.03;p[k]=90;p[k+1]=150;p[k+2]=230;p[k+3]=clamp(g,0,1)*110;continue}
+  const z=Math.sqrt(1-r),a=at(turn(u,v,z),fine),c=color(a,dim);let li=1;if(!flat){li=clamp((u*L[0]+v*L[1]+z*L[2])/ln*1.25+.12,.05,1.15);const rim=(1-z)**3*.5;c[0]=mix(c[0],120,rim);c[1]=mix(c[1],165,rim);c[2]=mix(c[2],225,rim)}else li=.65+.35*z;
+  p[k]=c[0]*li;p[k+1]=c[1]*li;p[k+2]=c[2]*li;p[k+3]=255}
+ x.putImageData(im,0,0);const g=cv.getContext("2d");g.fillStyle="#050609";g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;g.drawImage(buf,0,0,w*q,h*q)}
+function fit(cv){const r=cv.getBoundingClientRect(),w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}return[w,h]}
+let G={};const dimmed=()=>scene!==5&&mode!=="n"&&sel!==null;
+function globe(q){const cv=$("globe"),[W,H]=fit(cv);if(tool==="ground")return land(cv,W,H);G={R:Math.min(W,H)*.44*zoom,x:W/2,y:H/2};sphere(cv,W,H,G.R,G.x,G.y,q,dimmed());
+ if(cross){const b=back(cross);if(b[2]>0){const g=cv.getContext("2d");g.strokeStyle="#fff";g.lineWidth=1.5;g.beginPath();g.arc(G.x+b[0]*G.R,G.y-b[1]*G.R,tool==="paint"?size*G.R:7,0,7);g.stroke()}}}
+/** Eye height: ridges behind each other along the way the camera looks. */
+function land(cv,W,H){const g=cv.getContext("2d"),h=at(place,7),sky=g.createLinearGradient(0,0,0,H*.6);sky.addColorStop(0,"#3f6fae");sky.addColorStop(1,"#c9d8e2");g.fillStyle=sky;g.fillRect(0,0,W,H);
+ const up=place,e=(()=>{const l=Math.hypot(up[2],up[0])||1;return[up[2]/l,0,-up[0]/l]})(),n=[up[1]*e[2]-up[2]*e[1],up[2]*e[0]-up[0]*e[2],up[0]*e[1]-up[1]*e[0]];
+ const go=(a,b)=>{const v=[0,1,2].map(k=>up[k]+e[k]*a+n[k]*b),l=Math.hypot(...v);return v.map(c=>c/l)};
+ for(let l=26;l>=0;l--){const far=l/26,dist=.0015+far*far*.16,base=H*(.52+.5*(1-far)**2.6);g.beginPath();g.moveTo(0,H);let mid;
+  for(let x=0;x<=W;x+=6){const a=at(go((x/W-.5)*dist*1.7,dist),3);if(Math.abs(x-W/2)<4)mid=a;const ro=a.best.rough??.4,j=(fbm([x*.011+l*3.1,l*1.7,place[0]*9],1,5,77)-.5)*(30+190*ro*far+40*(1-far)),up2=a.water?0:clamp(a.alt/9000,0,.5)*H*.55*far;g.lineTo(x,base-up2-(a.water?0:j))}
+  g.lineTo(W,H);g.closePath();const o=mode;mode=mode==="n"?"n":mode;let c=color(mid||h,false).slice();mode=o;const haze=far*.72,sh=.72+.28*((l*7)%5)/5;c=c.map((v,k)=>mix(v*sh,[190,206,218][k],haze));const gr=g.createLinearGradient(0,base-70,0,base+90);gr.addColorStop(0,css(c));gr.addColorStop(1,css(c.map(v=>v*.7)));g.fillStyle=gr;g.fill()}}
+function mapDir(x,y,W,H){const lo=(x/W-.5)*2*Math.PI,s=1-2*y/H,c=Math.sqrt(Math.max(0,1-s*s));return[Math.sin(lo)*c,s,Math.cos(lo)*c]}
+let share={},cloud=[],landN=1;
+function count(){share={};cloud=[];landN=0;for(let i=0;i<5000;i++){const s=1-2*(i+.5)/5000,c=Math.sqrt(1-s*s),f=i*2.399963,a=at([Math.cos(f)*c,s,Math.sin(f)*c],4);if(a.water)continue;landN++;share[a.best.id]=(share[a.best.id]||0)+1;if(cloud.length<1600)cloud.push([a.t,a.m])}landN=landN||1}
+function flat(q){const cv=$("map"),[W,H]=fit(cv),w=Math.ceil(W/q),h=Math.ceil(H/q);buf.width=w;buf.height=h;const x=buf.getContext("2d"),im=x.createImageData(w,h),p=im.data;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){const c=color(at(mapDir(i+.5,j+.5,w,h),4),dimmed()),k=(j*w+i)*4;p[k]=c[0];p[k+1]=c[1];p[k+2]=c[2];p[k+3]=255}
+ x.putImageData(im,0,0);const g=cv.getContext("2d");g.drawImage(buf,0,0,W,H);if(cross){g.strokeStyle="#fff";g.beginPath();g.arc((Math.atan2(cross[0],cross[2])/2/Math.PI+.5)*W,(1-cross[1])/2*H,6,0,7);g.stroke()}}
+const T0=-50,T1=70,cx=(t,W)=>34+(t-T0)/(T1-T0)*(W-42),cy=(m,H)=>H-20-m/100*(H-28);
+function chart(){const cv=$("chart"),[W,H]=fit(cv),g=cv.getContext("2d");g.fillStyle="#0a0a0a";g.fillRect(0,0,W,H);
+ for(let y=8;y<H-20;y+=3)for(let x=34;x<W-8;x+=3){const t=T0+(x-34)/(W-42)*(T1-T0),m=(H-20-y)/(H-28)*100;let l=1e9,b;for(const q of P.biomes){const v=((t-q.t)/10)**2+((m-q.m)/10)**2-q.r*q.r;if(v<l){l=v;b=q}}g.fillStyle=css(col(b).map(v=>v*(b.id===sel?.75:.42)));g.fillRect(x,y,3,3)}
+ g.fillStyle="#ffffff55";for(const[t,m]of cloud)if(t>T0&&t<T1)g.fillRect(cx(t,W),cy(m,H),1.6,1.6);
+ g.fillStyle="#9a9a9a";g.font="11px Segoe UI,Arial";for(let t=-40;t<=60;t+=20)g.fillText(t+"°C",cx(t,W)-12,H-6);for(const m of[0,50,100])g.fillText(m+"%",4,cy(m,H)+(m===100?9:3));
+ for(const b of P.biomes){const x=cx(b.t,W),y=cy(b.m,H),on=b.id===sel;if(on){g.strokeStyle="#fff";g.setLineDash([4,3]);g.beginPath();g.arc(x,y,10+b.r*12,0,7);g.stroke();g.setLineDash([])}
+  g.beginPath();g.arc(x,y,on?8:6,0,7);g.fillStyle=b.col;g.fill();g.lineWidth=2;g.strokeStyle=on?"#fff":"#000";g.stroke();g.fillStyle="#fff";g.shadowColor="#000";g.shadowBlur=4;const w=g.measureText(b.name).width;g.fillText(b.name,x+12+w>W?x-12-w:x+12,y+4);g.shadowBlur=0}
+ if(cross){const a=at(cross),x=cx(a.t,W),y=cy(a.m,H);g.strokeStyle="#fff";g.lineWidth=1.5;g.beginPath();g.moveTo(x-7,y);g.lineTo(x+7,y);g.moveTo(x,y-7);g.lineTo(x,y+7);g.stroke()}}
+// ---- Panels ----
+const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`),pct=id=>{const v=(share[id]||0)/landN*100;return v===0?"none":v<1?"<1%":Math.round(v)+"%"};
+const lock=(on,k)=>`<button class="lk ${on?"on":""}" data-lock="${k}" aria-label="${on?"Unlock":"Lock"}" title="${on?"Locked":"Lock"}"><svg viewBox="0 0 12 12"><rect x="1" y="5" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M3 5V3.5a3 3 0 0 1 6 0${on?"V5":""}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>`;
+function list(){const row=b=>`<div style="display:flex"><button class="b ${b.id===sel?"on":""}" data-b="${b.id}"><i class="sw" style="background:${b.col}"></i><span>${esc(b.name)}</span><em>${pct(b.id)}</em></button>${"t"in b?lock(b.lock,"b:"+b.id):""}</div>`;
+ $("list").innerHTML=`<button class="b ${sel?"":"on"}" data-b=""><span>Whole planet</span></button><div class="g">By climate</div>`+P.biomes.map(row).join("")+`<div class="g">Special, topmost wins</div>`+(P.sea>0?P.special.slice().reverse().map(row).join(""):"")+(P.strokes.length?`<div class="g">Painted</div>`+P.strokes.map((s,i)=>`<div style="display:flex"><span class="b">${esc(BR[s.kind]||(P.biomes.find(b=>b.id===s.kind.slice(1))||{}).name||"Biome")}</span><button class="lk" data-del="${i}" title="Delete" aria-label="Delete stroke">×</button></div>`).join(""):"");
+ const lost=P.biomes.filter(b=>!share[b.id]);$("prob").innerHTML=lost.length?`<b style="color:var(--yellow)">${esc(lost[0].name)}</b> never appears: this planet has no such climate. <button class="box" id="fix">Move its dot</button>${lost.length>1?` <span class="mut">and ${lost.length-1} more</span>`:""}`:`<span class="mut">No problems</span>`;
+ if($("fix"))$("fix").onclick=()=>{keep();const b=lost[0];let q=1e9,h;for(const c of cloud){const e=((c[0]-b.t)/10)**2+((c[1]-b.m)/10)**2;if(e<q){q=e;h=c}}if(h){b.t=Math.round(h[0]);b.m=Math.round(h[1])}sel=b.id;all()}}
+const rng=(n,k,a,b,s,v,u,l)=>`<div class="f"><label for="r${k}">${n}</label><input id="r${k}" type="range" data-k="${k}" data-u="${u}" min="${a}" max="${b}" step="${s}" value="${v}"><output>${+(+v).toFixed(2)}${u}</output>${l??""}</div>`;
+function insp(){const b=P.biomes.find(b=>b.id===sel),s=P.special.find(b=>b.id===sel),L=k=>lock(P.locks[k],k);
+ $("insp").innerHTML=b?`<div class="sec"><div class="f"><i class="sw" style="background:${b.col}"></i><b>${esc(b.name)}</b></div><div class="mut">${pct(b.id)} of the land</div><div style="margin-top:6px"><button class="box" id="go">Go there</button> <button class="box" id="dup">Duplicate</button> <button class="box" id="del">Delete</button></div></div>
+ <div class="sec"><h4>Where it grows</h4>${rng("Temperature","t",T0,T1,1,b.t," °C")}${rng("Moisture","m",0,100,1,b.m,"%")}${rng("Reach","r",0,3,.1,b.r,"")}</div>
+ <div class="sec"><h4>Shape of the ground</h4><div class="f"><label>Kind</label><b>${b.rough>.6?"Mesas":b.name==="Desert"?"Dunes":"Rolling"}</b></div>${rng("Roughness","rough",0,1,.05,b.rough,"")}</div>
+ <div class="sec"><h4>Ground layers</h4><div class="f"><i class="sw" style="background:${b.col}"></i><b>${esc(b.name)} ground</b><u>flat</u></div><div class="f"><i class="sw" style="background:#77706a"></i><b>Rock</b><u>over 35°</u></div><button class="box" data-say="Adds a ground layer.">Add layer</button></div><div class="sec mut">› Advanced: exact numbers</div>`
+ :s?`<div class="sec"><div class="f"><i class="sw" style="background:${s.col}"></i><b>${esc(s.name)}</b></div><div class="mut">${pct(s.id)} of the land</div></div><div class="sec"><h4>Where it lies</h4><div class="f"><label>Altitude</label><b>${s.id==="s1"?"below 90 m":"above 3000 m"}</b></div><div class="f"><label>Latitude</label><b>anywhere</b></div><div class="f"><label>Patches</label><b>off</b></div></div>`
+ :`<div class="sec"><h4>Land</h4>${rng("Sea","sea",0,.9,.01,P.sea,"",L("sea"))}${rng("Relief","relief",1,14,.5,P.relief," km",L("relief"))}<div class="f"><label>Seed</label><b>${P.seed}</b><button class="box" id="reseed">New land</button>${L("seed")}</div></div>
+ <div class="sec"><h4>Climate</h4>${rng("Equator","eq",-30,80,1,P.eq," °C",L("eq"))}${rng("Poles","pole",-80,50,1,P.pole," °C",L("pole"))}${rng("Wet or dry","wet",-50,40,1,P.wet,"",L("wet"))}</div><div class="sec"><h4>Air and size</h4><div class="f"><label>Air</label><b>Earthlike</b></div><div class="f"><label>Gravity</label><b>9.1 m/s²</b></div><div class="f"><label>Radius</label><b>1,200 km (from Orrery)</b></div></div>`;
+ const on=(i,f)=>{if($(i))$(i).onclick=f};
+ on("del",()=>{if(P.biomes.length<2)return say("A planet needs at least one biome.");keep();P.biomes=P.biomes.filter(q=>q!==b);sel=P.biomes[0].id;all()});
+ on("dup",()=>{keep();const n={...b,id:"b"+Date.now(),name:b.name+" 2",t:Math.min(T1-5,b.t+8)};P.biomes.push(n);sel=n.id;all()});
+ on("go",()=>{let w=0,d;for(let i=0;i<5000;i++){const v=1-2*(i+.5)/5000,c=Math.sqrt(1-v*v),f=i*2.399963,q=[Math.cos(f)*c,v,Math.sin(f)*c],a=at(q);if(a.water||a.best!==b)continue;const o=a.out.find(o=>o.b===b);if(o.w>w){w=o.w;d=q}}
+  if(!d)return say("It grows nowhere yet. Move its dot into the haze on the chart.");place=cross=d;yaw=Math.atan2(d[0],d[2]);pitch=Math.asin(clamp(d[1],-1,1));all()});
+ on("reseed",()=>{keep();P.seed=Math.random()*1e5|0;all()})}
+function probe(d){const a=at(d,6),n=P.biomes.map((b,i)=>[a.sc[i],b]).sort((x,y)=>x[0]-y[0]),lat=Math.round(Math.asin(clamp(d[1],-1,1))*180/Math.PI);
+ $("probe").innerHTML=a.water?`<b>Sea</b>, ${Math.round(-a.alt)} m deep. ${Math.round(a.t)} °C`:`<b>${esc(a.best.name)}</b>, because ${a.forced?"it was painted":"t"in a.best?"of the climate":"of the altitude"}${a.painted>.1&&!a.forced?", which was painted":""}.<br><span class="mut">${Math.round(a.t)} °C, moisture ${Math.round(a.m)}%, ${Math.round(a.alt)} m above the sea, ${Math.abs(lat)}° ${lat<0?"south":"north"}.${n[1]?" Next nearest: "+esc(n[1][1].name)+".":""}</span>`}
+const BR={"t+":"Warmer","t-":"Colder","m+":"Wetter","m-":"Drier"};
+function bars(){$("look").classList.toggle("on",tool==="look");$("paint").classList.toggle("on",tool==="paint");$("ground").classList.toggle("on",tool==="ground");$("orbit").classList.toggle("on",tool!=="ground");$("rand").classList.toggle("on",!$("card").hidden);
+ $("brushes").style.display=tool==="paint"?"flex":"none";$("brushes").innerHTML=Object.entries(BR).map(([k,v])=>`<button data-br="${k}" class="${brush===k?"on":""}">${v}</button>`).join("")+`<button data-br="b" class="${brush==="b"?"on":""}">Biome</button><label>Size <input type="range" min=".03" max=".5" step=".01" value="${size}" style="width:80px;vertical-align:middle" id="bs"></label>`;$("bs").oninput=e=>{size=+e.target.value};
+ $("undo").disabled=!past.length;$("redo").disabled=!next.length;$("undo").style.opacity=past.length?1:.4;$("redo").style.opacity=next.length?1:.4;
+ $("hint").textContent=tool==="paint"?"Drag to paint on the globe or the map. [ and ]: brush size":tool==="ground"?"Eye height. Orbit goes back up.":"Drag: turn. Wheel: closer. Click: why is this here? Double-click: land";$("mode").value=mode;
+ const l=$("legend"),R={t:["Temperature",RT,"-40 °C","40 °C"],m:["Moisture",RM,"Dry","Wet"],h:["Height",RH,"-4 km","5 km"]}[mode];l.style.display=R&&$("card").hidden?"block":"none";if(R){l.children[0].textContent=R[0];l.children[1].style.background=`linear-gradient(90deg,${R[1].map(css)})`;l.children[2].innerHTML=`<b>${R[2]}</b><b>${R[3]}</b>`}
+ $("seed").textContent=P.seed}
+let timer;function draw(quick){globe(quick?5:2);chart();if(!quick)flat(2);clearTimeout(timer);if(quick)timer=setTimeout(()=>{globe(2);flat(2)},160)}
+function all(quick){count();probe(cross||place);if(!quick){list();insp();bars()}draw(quick);if(quick){flat(5);list()}}
+const copy=()=>JSON.stringify(P);function keep(){past.push(copy());if(past.length>60)past.shift();next=[]}
+function swap(a,b){if(!a.length)return;b.push(copy());P=JSON.parse(a.pop());if(sel&&![...P.biomes,...P.special].some(q=>q.id===sel))sel=P.biomes[0].id;all();if(scene===1)pics()}
+let sayT;function say(t){$("note").textContent=t;clearTimeout(sayT);sayT=setTimeout(()=>$("note").textContent=NOTE[scene],5000)}
+// ---- Randomise: only seed, settings and locks decide ----
+function shuffle(p,k,seed,strokes){let i=0;const u=()=>hash(seed,i++,17,99),v=()=>2*u()-1,L=p.locks;if(!L.seed)p.seed=seed;
+ const r=[v(),v(),v(),v(),v()];if(!L.sea)p.sea=clamp(p.sea+r[0]*.3*k,.05,.8);if(!L.relief)p.relief=clamp(p.relief+r[1]*5*k,2,14);if(!L.eq)p.eq=Math.round(clamp(p.eq+r[2]*25*k,-10,60));if(!L.pole)p.pole=Math.round(clamp(p.pole+r[3]*30*k,-60,p.eq-10));if(!L.wet)p.wet=Math.round(clamp(p.wet+r[4]*35*k,-45,35));
+ for(const b of p.biomes){const a=v(),c=v(),n=u(),pick=LIB[u()*LIB.length|0];if(b.lock)continue;if(k>.5&&n<k*.6&&!p.biomes.some(q=>q.name===pick.name))Object.assign(b,pick,{id:b.id});b.t=Math.round(clamp(b.t+a*10*k,T0,T1));b.m=Math.round(clamp(b.m+c*22*k,0,100))}if(strokes)p.strokes=[];return p}
+$("again").onclick=()=>{keep();shuffle(P,+$("much").value,Math.random()*1e5|0,$("alsop").checked);all()};
+$("rand").onclick=()=>{$("card").hidden=!$("card").hidden;bars()};$("close").onclick=()=>{$("card").hidden=true;bars()};
+// ---- Pointer ----
+const spot=(cv,e)=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top,r.width,r.height]};
+function hit(e){const[x,y]=spot($("globe"),e),u=(x-G.x)/G.R,v=(G.y-y)/G.R,r=u*u+v*v;return r<1?turn(u,v,Math.sqrt(1-r)):null}
+const mhit=e=>{const[x,y,w,h]=spot($("map"),e);return mapDir(clamp(x,0,w),clamp(y,0,h),w,h)};
+let held=null,moved=0,last;
+function painter(id,h){const cv=$(id);
+ cv.onpointerdown=e=>{if(tool==="ground"&&id==="globe")return;cv.setPointerCapture(e.pointerId);moved=0;last=[e.clientX,e.clientY];const d=h(e);
+  if(tool==="paint"){if(!d)return;if(brush==="b"&&!P.biomes.some(b=>b.id===sel))return say("Pick a biome from the list first.");keep();held={kind:brush==="b"?"b"+sel:brush,r:size,path:[d]};P.strokes.push(held);draw(true)}else held="turn"};
+ cv.onpointermove=e=>{const d=h(e);if(held&&held.path){if(d){cross=d;const p=held.path[held.path.length-1];if(Math.hypot(d[0]-p[0],d[1]-p[1],d[2]-p[2])>size*.3){held.path.push(d);globe(5)}}return}
+  if(held==="turn"){const dx=e.clientX-last[0],dy=e.clientY-last[1];moved+=Math.abs(dx)+Math.abs(dy);last=[e.clientX,e.clientY];if(id==="globe"&&moved>3){yaw-=dx/G.R;pitch=clamp(pitch+dy/G.R,-1.5,1.5);draw(true)}return}
+  if(d&&tool!=="ground"){cross=d;chart();if(!cv._w)cv._w=requestAnimationFrame(()=>{cv._w=0;probe(cross)})}};
+ cv.onpointerup=e=>{const d=h(e),was=held;held=null;if(was&&was.path)return all();if(was==="turn"&&moved<=3&&d){const a=at(d,6);cross=place=d;if(!a.water)sel=a.best.id;probe(d);all()}else if(was)draw()};
+ cv.onpointercancel=()=>{held=null}}
+painter("globe",hit);painter("map",mhit);
+$("globe").ondblclick=e=>{if(tool!=="look")return;const d=hit(e);if(d){place=d;show(4)}};
+$("globe").onwheel=e=>{e.preventDefault();if(tool==="ground")return;zoom=clamp(zoom*Math.exp(-e.deltaY*.0012),.6,8);draw(true)};
+{const cv=$("chart");let b=null;const near=e=>{const[x,y,W,H]=spot(cv,e);return P.biomes.find(q=>Math.hypot(cx(q.t,W)-x,cy(q.m,H)-y)<13)},val=e=>{const[x,y,W,H]=spot(cv,e);return[Math.round(clamp(T0+(x-34)/(W-42)*(T1-T0),T0,T1)),Math.round(clamp((H-20-y)/(H-28)*100,0,100))]};
+ cv.onpointerdown=e=>{b=near(e);if(b){cv.setPointerCapture(e.pointerId);keep();sel=b.id;all(true);insp()}};
+ cv.onpointermove=e=>{if(!b){cv.style.cursor=near(e)?"grab":"default";return}[b.t,b.m]=val(e);if(!cv._w)cv._w=requestAnimationFrame(()=>{cv._w=0;all(true)})};
+ cv.onpointerup=()=>{if(b){b=null;all()}};
+ cv.ondblclick=e=>{if(near(e))return;const[t,m]=val(e);add(t,m)}}
+function add(t,m,from){if(P.biomes.length>=32)return;keep();const n={...(from||LIB.reduce((a,q)=>Math.hypot(q.t-t,(q.m-m)/2)<Math.hypot(a.t-t,(a.m-m)/2)?q:a)),id:"b"+Date.now(),t,m};P.biomes.push(n);sel=n.id;all()}
+$("add").onclick=()=>{const c=cloud[cloud.length>>1]||[10,50];add(Math.round(c[0]),Math.round(c[1]))};
+$("presets").innerHTML=LIB.map((b,i)=>`<button class="b" draggable="true" data-p="${i}"><i class="sw" style="background:${b.col}"></i><span>${b.name}</span></button>`).join("");
+$("presets").ondragstart=e=>{const b=e.target.closest("[data-p]");if(b)e.dataTransfer.setData("text/plain",b.dataset.p)};
+$("view").ondragover=e=>e.preventDefault();$("view").ondrop=e=>{e.preventDefault();const b=LIB[+e.dataTransfer.getData("text/plain")],d=tool!=="ground"&&hit(e);if(!b||!d)return;const a=at(d,6);
+ if(e.altKey){keep();const n={...b,id:"b"+Date.now(),t:T0,m:0,r:0};let q=P.biomes.find(x=>x.name===b.name);if(!q){P.biomes.push(n);q=n}P.strokes.push({kind:"b"+q.id,r:size,path:[d]});sel=q.id;all()}else add(Math.round(a.t),Math.round(a.m),b);probe(d)};
+document.addEventListener("click",e=>{const t=e.target.closest("[data-b],[data-lock],[data-br],[data-del],[data-say]");if(!t)return;const D=t.dataset;
+ if("b"in D){sel=D.b||null;list();insp();draw()}else if(D.lock){keep();if(D.lock.startsWith("b:")){const b=P.biomes.find(b=>b.id===D.lock.slice(2));b.lock=!b.lock}else P.locks[D.lock]=!P.locks[D.lock];list();insp();bars()}
+ else if(D.br){brush=D.br;bars()}else if(D.del){keep();P.strokes.splice(+D.del,1);all()}else if(D.say)say("Not in the mockup: "+D.say)});
+let fresh=true;$("insp").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;if(fresh){keep();fresh=false}const b=P.biomes.find(b=>b.id===sel);(b||P)[k]=+e.target.value;e.target.nextElementSibling.textContent=e.target.value+e.target.dataset.u;all(true)});$("insp").addEventListener("change",()=>{fresh=true;all()});
+$("mode").onchange=e=>{mode=e.target.value;bars();draw()};$("sun").oninput=()=>globe(4);$("sun").onchange=()=>globe(2);
+$("undo").onclick=()=>swap(past,next);$("redo").onclick=()=>swap(next,past);
+$("look").onclick=()=>show(2);$("orbit").onclick=()=>{if(tool==="ground")show(2)};$("paint").onclick=()=>show(3);$("ground").onclick=()=>show(4);
+document.addEventListener("keydown",e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+ if(e.ctrlKey&&k==="z"){e.preventDefault();swap(past,next)}else if(e.ctrlKey&&k==="y"){e.preventDefault();swap(next,past)}else if(e.ctrlKey||e.altKey||e.metaKey)return;
+ else if(k==="r")$("rand").click();else if(k==="b")show(3);else if(k==="g")show(4);else if(k==="home"){zoom=1;draw()}else if(k==="v"){mode="nbtmhp"["nbtmhp".indexOf(mode)+1]||"n";bars();draw()}else if(k==="["||k==="]"){size=clamp(size+(k==="]"?.03:-.03),.03,.5);bars();globe(5)}});
+// ---- Screens ----
+const NAMES=["Start","Biomes","Paint","Ground","Randomise"],NOTE=["","Pick a picture to begin. Each is an ordinary planet file.","Drag a dot on the climate chart: the globe, the map and the shares follow. Drag a preset onto the globe to add it where it lands (Alt: only there). Double-click the globe to land.","Paint climate or a biome on the globe or the flat map. Strokes are listed under Painted and can be deleted.","The same place at eye height. In the real tool this is the game's own terrain, not a drawing.","Lock what must stay, then press Again. Each try is one step to undo."];
+$("nav").innerHTML=NAMES.map((n,i)=>`<button data-s="${i+1}">${i+1}. ${n}</button>`).join(" ");$("nav").onclick=e=>{const b=e.target.closest("[data-s]");if(b)show(+b.dataset.s)};
+let chosen="Temperate",thumbs=null;function pics(){if(!thumbs){thumbs={};const now=[P,mode,yaw,pitch,zoom];mode="n";yaw=.6;pitch=.25;zoom=1;for(const n in STARTS){P=STARTS[n]();const c=document.createElement("canvas");c.width=c.height=170;sphere(c,170,170,76,85,85,1,false);thumbs[n]=c}[P,mode,yaw,pitch,zoom]=now}
+ $("pics").innerHTML="";for(const n in STARTS){const b=document.createElement("button");b.className=n===chosen?"on":"";b.append(thumbs[n],n);b.onclick=()=>{keep();P=STARTS[n]();chosen=n;sel=P.biomes[0].id;if(n==="Surprise me"){const c=thumbs[n];const o=[yaw,pitch,mode];yaw=.6;pitch=.25;mode="n";sphere(c,170,170,76,85,85,1,false);[yaw,pitch,mode]=o}pics();bars()};$("pics").append(b)}}
+$("keep").onclick=()=>show(2);
+function show(n){const old=scene;scene=n;$("start").hidden=n!==1;$("card").hidden=n!==5;tool=n===3?"paint":n===4?"ground":"look";
+ if(n===4){let a=at(place,5);for(let i=0;a.water&&i<3000;i++){const v=1-2*(i+.5)/3000,c=Math.sqrt(1-v*v),f=i*2.4;const d=[Math.cos(f)*c,v,Math.sin(f)*c];a=at(d,5);if(!a.water)place=d}cross=place;probe(place)}
+ if(old===4&&n!==4)zoom=Math.min(zoom,1.6);
+ [...$("nav").children].forEach((b,i)=>b.classList.toggle("on",i===n-1));$("note").textContent=NOTE[n];if(n===1)pics();all();if(n!==4)probe(cross||place)}
+addEventListener("resize",()=>draw());
+show(clamp(+new URLSearchParams(location.search).get("s")||2,1,5));
+</script>
+</body>
+</html>

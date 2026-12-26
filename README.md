@@ -104,9 +104,17 @@ test is not part of this repository.
 
 ## Design
 
-The [design note](https://github.com/HeadClot/Plugin_Orrery/blob/planet-editor-spec/docs/terrain-design.md) describes
-the whole plan. It is kept with [Orrery](https://github.com/HeadClot/Plugin_Orrery), a star system plugin, and the code
-differs from it in places.
+The [design note](docs/terrain-design.md) describes the whole plan. The code differs from it in places.
+
+## Planned: a planet editor
+
+![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
+
+A tab in the Pulsar editor where a level designer says which biomes a planet has and where they grow. It isn't built yet:
+the picture comes from a clickable mockup.
+
+- [Spec](docs/planet-editor-spec.md)
+- [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it
 
 ## License
 
