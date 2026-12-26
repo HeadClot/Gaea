@@ -1,11 +1,37 @@
 //! What the terrain plugin registers for a game (and the editor).
 
+use engine_backend::scene::game_hooks::AssetChangedRegistration;
 use engine_backend::scene::{ClassSpec, ComponentsBuilder};
-use terrain_component::PlanetTerrainComponent;
+use engine_fs::watchers::AssetChangeKind;
+use terrain_component::{PlanetTerrainComponent, library};
+use ui_types_common::AssetKind;
+
+/// The kind of asset a planet file is.
+const PLANET_FILES: &str = "terrain.planet";
 
 pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
     p.components()
         .class::<PlanetTerrainComponent>(ClassSpec::default());
+
+    // A saved file reaches every open level that shows it.
+    p.add(AssetChangeKind {
+        origin: p.origin(),
+        id: "terrain.planet_files",
+        kind_of: |path| {
+            library::is_planet_file(path).then(|| AssetKind::Custom(PLANET_FILES.into()))
+        },
+    });
+    p.add(AssetChangedRegistration {
+        origin: p.origin(),
+        name: "terrain.planets.reload",
+        on_changed: |_, path| {
+            if library::is_planet_file(path) {
+                library::changed(path)
+            } else {
+                0
+            }
+        },
+    });
 
     #[cfg(feature = "gpu")]
     crate::rendering::build(p);

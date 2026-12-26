@@ -13,7 +13,7 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         origin: p.origin(),
         key: terrain_component::PLANETS_KEY,
         publish: terrain_component::publish_planets,
-        settling: |_| false,
+        settling: terrain_component::settling,
     });
     p.add(RenderFeatureRegistration {
         origin: p.origin(),

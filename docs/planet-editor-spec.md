@@ -15,7 +15,8 @@ dot and the biome moves on the globe, on the map and on the ground at once.
 **Mockups:** [planet-editor-mockups.html](planet-editor-mockups.html). Open it in a browser. The chart, globe, brushes and
 randomiser respond, using a simplified version of the biome rules below.
 
-Nothing here is built or measured. Every time and size is an estimate or a target.
+Phase 1 (the file, its ground and drawing it) is built; see [Phases](#phases). The editor tab is not. Unless a number is
+called measured, it is an estimate or a target.
 
 **Main decisions**
 
@@ -364,7 +365,9 @@ editor crate that both use (question 5).
 
 ### What the terrain design has to change
 
-Terrain's first phase is being built now. Items 1 to 4 are cheap before its second phase and expensive after.
+Items 1 to 5 and 7 are built. Of item 6, Rust code can ask one place at a time through `PlanetTerrainComponent::ground`; the
+batch contract is not there. Item 8 is a decision, 9 is not built, and of 10 no cook handler is needed: a `.planet` file is
+copied as it is.
 
 | # | Terrain design today | Change |
 | --- | --- | --- |
@@ -388,8 +391,9 @@ This needs no optional GPU feature. A vertex keeps its four strongest biomes for
 
 ### Orrery
 
-- A body gets `terrain: { "planet_asset": "...", "seed": optional }` in place of the terrain settings that the terrain
-  design planned. The radius stays the body's.
+- **Built:** a body names its planet in `look: { "planet_asset": "...", "planet_seed": optional }`, beside the model and
+  material it can wear, in place of the terrain settings that the terrain design planned. The radius stays the body's.
+- **Not built:** the rest of this list. Bases stand at the body's radius, not on the hills.
 - The inspector shows a picture of the planet with *Edit planet*, *New planet* and *Choose*. *New planet* starts from the
   body's look: a desert body gets the desert starting point.
 - **Take climate from the orbit** works out a mean temperature from the star and the distance, and writes it into the
@@ -446,7 +450,11 @@ change drops builds that have not started, so the newest always wins.
 
 ### Budgets
 
-Estimates assume about 1 µs for each vertex, which is 4.5 ms a tile on one core. The first phase measures it.
+The targets assume about 1 µs for each vertex, which is 4.5 ms a tile on one core.
+
+**Measured:** 7 to 15 ms a tile on one core, slowest at the finest level, for the 11 biomes of `temperate.planet`. That was on
+a computer busy with other work, so it is an upper bound and has to be measured again. If it holds, the targets below that
+depend on building tiles need the coarser cut while dragging.
 
 | What | Target on 8 worker threads |
 | --- | --- |
@@ -496,6 +504,12 @@ the ground.
 | **6. Depth** | Materials in layers, plants by biome, assistant tools | One planet with materials and plants keeps its frame time within the budget the terrain plugin sets by then |
 
 Phase 3 is the first one worth giving to designers.
+
+**Phase 1 so far.** A flight over `temperate.planet` at a radius of 1,200 km, from 3,000 km down to 2 m, straight down and
+across, over a meadow and a mountain top, found no holes. Straight down from 200 m and 2 m, the drawn ground was within 4 mm
+of the height that `Ground` gives. Each view was complete within 1 s, and the ground took at most 1.3 ms of GPU time at 320 × 320 pixels.
+Saved colours showed without building a tile, and another seed replaced the ground without a hole. A packaged game has not
+been tried.
 
 ### Risks
 

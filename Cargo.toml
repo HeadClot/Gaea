@@ -16,7 +16,7 @@ gpu = [
     "engine_backend/render",
 ]
 # A game links the root without it.
-editor = ["gpu"]
+editor = ["gpu", "terrain_component/editor"]
 # The plugin as a library of its own, loaded by the editor from plugins/editor.
 dll = ["editor", "dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
 
@@ -25,6 +25,9 @@ pulsar_plugins = { workspace = true }
 pulsar_world_registry = { workspace = true }
 plugin_editor_api = { workspace = true, optional = true }
 engine_backend = { path = "../../../crates/core/engine_backend", default-features = false }
+# Telling levels that a planet file was saved.
+engine_fs = { workspace = true }
+ui_types_common = { workspace = true }
 terrain_component = { path = "component", default-features = false }
 helio-pass-terrain = { workspace = true, optional = true }
 helio-feature-api = { workspace = true, optional = true }

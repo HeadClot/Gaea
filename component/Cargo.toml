@@ -11,9 +11,12 @@ default = ["gpu"]
 # What the renderer is handed. A dedicated server builds the component
 # without it.
 gpu = ["terrain_api/gpu"]
+# The file picker of the inspector.
+editor = ["dep:gpui-ce", "dep:ui_common"]
 
 [dependencies]
 terrain_api = { workspace = true }
+terrain_world = { workspace = true }
 engine_class_derive = { workspace = true }
 pulsar_reflection = { workspace = true }
 pulsar_scenedb = { workspace = true }
@@ -25,6 +28,14 @@ tracing = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 glam = { workspace = true }
+# Files are read through the project's file system, on a thread of their own.
+helio_component = { workspace = true }
+engine_fs = { workspace = true }
+engine_state = { workspace = true }
+editor_task_queue = { workspace = true }
+profiling = { workspace = true }
+gpui-ce = { workspace = true, optional = true }
+ui_common = { workspace = true, optional = true }
 
 [lints]
 workspace = true

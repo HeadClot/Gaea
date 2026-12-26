@@ -24,7 +24,7 @@ pub struct TileId {
 /// Where a tile is: a ball around it, and how long its side is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TileBounds {
-    /// The ground at its middle.
+    /// Halfway between its lowest and highest ground, at its middle.
     pub centre: DVec3,
     /// Metres from `centre` to its farthest point.
     pub radius: f64,
@@ -68,8 +68,9 @@ impl TileId {
         .up()
     }
 
-    pub fn bounds(self, radius: f64) -> TileBounds {
-        let centre = self.up([0.5, 0.5]) * radius;
+    /// Around ground that is between the heights `low` and `high`.
+    pub fn bounds(self, radius: f64, [low, high]: [f64; 2]) -> TileBounds {
+        let centre = self.up([0.5, 0.5]) * (radius + (low + high) * 0.5);
         let mut reach = 0.0f64;
         for at in [
             [0.0, 0.0],
@@ -81,7 +82,10 @@ impl TileId {
             [0.0, 0.5],
             [1.0, 0.5],
         ] {
-            reach = reach.max(centre.distance(self.up(at) * radius));
+            let up = self.up(at);
+            for height in [low, high] {
+                reach = reach.max(centre.distance(up * (radius + height)));
+            }
         }
         TileBounds {
             centre,
@@ -132,12 +136,14 @@ mod tests {
     #[test]
     fn bounds_hold_the_whole_tile() {
         for tile in [TileId::root(0), TileId::root(5).children()[2]] {
-            let bounds = tile.bounds(1000.0);
+            let bounds = tile.bounds(1000.0, [-40.0, 90.0]);
             for i in 0..=16 {
                 for j in 0..=16 {
                     let at = [f64::from(i) / 16.0, f64::from(j) / 16.0];
-                    let point = tile.up(at) * 1000.0;
-                    assert!(bounds.centre.distance(point) <= bounds.radius + 1.0e-9);
+                    for height in [-40.0, 0.0, 90.0] {
+                        let point = tile.up(at) * (1000.0 + height);
+                        assert!(bounds.centre.distance(point) <= bounds.radius + 1.0e-9);
+                    }
                 }
             }
         }

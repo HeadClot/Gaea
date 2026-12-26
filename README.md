@@ -8,18 +8,17 @@ Its plugin id is `pulsar.terrain`.
 
 ## Status
 
-This is the first phase: **a bare, smooth planet**. It proves that the tiles, the precision and the drawing hold up
-across the whole range of distances.
-
-It draws a planet of any radius, placed and turned by its object, with detail that follows the camera.
+Gaea draws a planet from a `.planet` file: continents, mountains, a climate, and biomes that grow where the climate suits
+them. The planet can have any radius, is placed and turned by its object, and gets its detail where the camera is.
+Without a file it is a smooth ball.
 
 It does not have these yet:
 
-- Hills, craters or any other height
+- An editor for `.planet` files. They are JSON, so for now you copy and change one by hand
 - Blending between levels of detail
 - Collision
 - Shadows cast by the ground
-- Biomes, materials or oceans
+- Material textures, or water: a sea is only blue ground below sea level
 
 ## Gaea and Orrery
 
@@ -27,7 +26,14 @@ It does not have these yet:
 stars, planets, moons and their orbits. Gaea is meant to be the ground of those planets: Orrery says where a world is and
 how large it is, and Gaea draws it from orbit down to the surface.
 
-The two are not connected yet. Gaea works on its own, and doesn't need Orrery.
+In Orrery, select a planet, moon or rock, open *My own look* and choose a `.planet` file under *Planet*. *Planet seed* gives
+several bodies different land from one file. The body keeps the size it has in Orrery. Without Gaea it stays a plain ball,
+and so it does in Orrery's large and near view, where bodies are too small for real mountains.
+
+What Orrery places on the ground stands at the body's radius, not on the hills yet: it can float above a valley or be
+inside a mountain.
+
+Gaea works on its own too, and doesn't need Orrery.
 
 ## How it works
 
@@ -46,7 +52,12 @@ Add a `PlanetTerrainComponent` to an object.
 | Field | Meaning |
 | --- | --- |
 | `enabled` | Whether the planet is drawn |
-| `radius_m` | Metres from the middle to the ground. A new component has 1000; the Earth is about 6371000 |
+| `radius_m` | Metres from the middle to height 0. A new component has 1000; the Earth is about 6371000 |
+| `planet_asset` | The `.planet` file. Without one the planet is a smooth ball |
+| `seed` | Gives other land than the file's, so that one file serves several planets. 0 is the file's own |
+
+To start, copy [`world/starts/temperate.planet`](world/starts/temperate.planet) into your project. When the file is saved,
+open levels show the change. New colours show at once; new ground shows when all of it that is in view is built.
 
 The object's position is the middle of the planet and its rotation turns it. Its scale is not used.
 
@@ -92,15 +103,16 @@ Gaea builds only inside a Pulsar-Native checkout.
 | --- | --- | --- |
 | `terrain_plugin` | `.` | What the plugin registers with the engine |
 | `terrain_api` | `api/` | The planet the renderer is handed |
-| `terrain_world` | `world/` | Faces, tiles, meshes and selection, with no engine or renderer |
-| `terrain_component` | `component/` | The component and what it publishes |
+| `terrain_world` | `world/` | The `.planet` file, climate, biomes, heights, tiles and selection, with no engine or renderer |
+| `terrain_component` | `component/` | The component, reading planet files, and what it publishes |
 | `helio-pass-terrain` | `feature/` | Tiles on the GPU and the pass that draws them |
 
 ## Testing
 
 An engine-side test, `plugins/installed/tests/terrain_flight.rs`, flies over an Earth-sized planet and compares the
-depth of the drawn ground with a perfect sphere. In the phase 1 run it found no holes from 20,000 km down to 2 m. That
-test is not part of this repository.
+depth of the drawn ground with a perfect sphere. It found no holes from 20,000 km down to 2 m. It does the same over a planet
+with mountains and biomes, from 3,000 km down to 2 m, and found none there either. That test is not part of this
+repository.
 
 ## Design
 
@@ -110,8 +122,8 @@ The [design note](docs/terrain-design.md) describes the whole plan. The code dif
 
 ![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
 
-A tab in the Pulsar editor where a level designer says which biomes a planet has and where they grow. It isn't built yet:
-the picture comes from a clickable mockup.
+A tab in the Pulsar editor where a level designer says which biomes a planet has and where they grow. The planet file and
+its ground are built; the tab is not. The picture comes from a clickable mockup.
 
 - [Spec](docs/planet-editor-spec.md)
 - [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it

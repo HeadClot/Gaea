@@ -1,14 +1,14 @@
 //! Which tiles are on the GPU, and which are being built.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use glam::DVec3;
-use terrain_world::{TileId, TileMesh, VERTICES, Vertex};
+use terrain_world::{Ground, TileId, TileMesh, VERTICES, Vertex};
 
-/// Tiles on the GPU at most, about 72 KB each.
-pub(crate) const SLOTS: usize = 1536;
+/// Tiles on the GPU at most, about 107 KB each.
+pub(crate) const SLOTS: usize = 1024;
 /// Tiles being built at once.
 const BUILDING: usize = 64;
 /// Tiles uploaded in a frame at most.
@@ -16,18 +16,28 @@ const UPLOADS: usize = 48;
 
 pub(crate) const SLOT_BYTES: u64 = VERTICES as u64 * size_of::<Vertex>() as u64;
 
-/// A tile of one planet. Its mesh depends on the radius, so that is part of
-/// its name.
+/// A tile of one ground.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
-    pub radius: u64,
+    /// [`Ground::fingerprint`]: planets with the same ground share tiles.
+    pub ground: u64,
     pub tile: TileId,
+}
+
+/// A tile to build.
+pub(crate) struct Wanted {
+    pub ground: Arc<Ground>,
+    pub tile: TileId,
+    /// More is sooner.
+    pub need: f64,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Held {
     pub slot: u32,
     pub centre: DVec3,
+    /// See [`TileMesh::range`].
+    pub range: [f64; 2],
     used: u64,
 }
 
@@ -40,6 +50,8 @@ pub(crate) struct Cache {
     built: Mutex<Receiver<(Key, TileMesh)>>,
     /// Tiles built since the pass was made.
     pub builds: u64,
+    /// Whether a built tile found no room this frame.
+    pub full: bool,
     pub frame: u64,
 }
 
@@ -53,6 +65,7 @@ impl Cache {
             send,
             built: Mutex::new(built),
             builds: 0,
+            full: false,
             frame: 0,
         }
     }
@@ -73,18 +86,22 @@ impl Cache {
     }
 
     /// Starts building what is wanted, the most needed first.
-    pub fn request(&mut self, wanted: &mut [(Key, f64)]) {
-        wanted.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for &(key, _) in wanted.iter() {
+    pub fn request(&mut self, mut wanted: Vec<Wanted>) {
+        wanted.sort_by(|a, b| b.need.total_cmp(&a.need));
+        for Wanted { ground, tile, .. } in wanted {
             if self.building.len() >= BUILDING {
                 break;
             }
+            let key = Key {
+                ground: ground.fingerprint(),
+                tile,
+            };
             if self.held.contains_key(&key) || !self.building.insert(key) {
                 continue;
             }
             let send = self.send.clone();
             helio_tasks::compute(move || {
-                let mesh = TileMesh::build(f64::from_bits(key.radius), key.tile);
+                let mesh = TileMesh::build(&ground, tile);
                 // Gone with the pass that asked.
                 let _ = send.send((key, mesh));
             });
@@ -93,6 +110,7 @@ impl Cache {
 
     /// Writes what was built into `vertices`, over the tiles unused longest.
     pub fn upload(&mut self, queue: &wgpu::Queue, vertices: &wgpu::Buffer) {
+        self.full = false;
         for _ in 0..UPLOADS {
             let built = self.built.get_mut().ok().and_then(|b| b.try_recv().ok());
             let Some((key, mesh)) = built else {
@@ -114,7 +132,10 @@ impl Cache {
                     match oldest.and_then(|k| self.held.remove(&k)) {
                         Some(held) => held.slot,
                         // All in use: the parent stays.
-                        None => continue,
+                        None => {
+                            self.full = true;
+                            continue;
+                        }
                     }
                 }
             };
@@ -128,6 +149,7 @@ impl Cache {
                 Held {
                     slot,
                     centre: mesh.centre,
+                    range: mesh.range,
                     used: self.frame,
                 },
             );

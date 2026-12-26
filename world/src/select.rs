@@ -16,10 +16,19 @@ pub struct View {
     pub frustum: [DVec4; 6],
 }
 
+/// The planet as [`select`] needs to know it.
+#[derive(Clone, Copy, Debug)]
+pub struct Globe {
+    pub radius: f64,
+    /// Heights that no ground is below or above.
+    pub range: [f64; 2],
+}
+
 /// The tiles there are.
 pub trait Tiles {
-    /// Whether `tile` can be drawn now. Asking keeps it.
-    fn ready(&mut self, tile: TileId) -> bool;
+    /// The lowest and highest ground of `tile`, if it can be drawn now. Asking
+    /// keeps it.
+    fn ready(&mut self, tile: TileId) -> Option<[f64; 2]>;
 }
 
 /// What [`select`] found.
@@ -39,7 +48,7 @@ impl Selection {
 }
 
 /// Whether the planet itself, or the view's edge, hides all of a tile.
-fn hidden(view: &View, radius: f64, bounds: &TileBounds) -> bool {
+fn hidden(view: &View, globe: &Globe, bounds: &TileBounds) -> bool {
     let outside = view
         .frustum
         .iter()
@@ -47,13 +56,16 @@ fn hidden(view: &View, radius: f64, bounds: &TileBounds) -> bool {
     if outside {
         return true;
     }
+    // Only the ball under the lowest ground surely hides what is behind it.
+    let radius = globe.radius + globe.range[0];
     let distance = view.eye.length();
-    if distance <= radius {
+    if distance <= radius || radius <= 0.0 {
         return false;
     }
-    // The angle from under the eye to the horizon, and what the tile reaches
-    // past its middle.
-    let horizon = (radius / distance).acos();
+    // The angle from under the eye to the horizon, how much farther the
+    // highest ground shows over it, and what the tile reaches past its middle.
+    let over = radius / (globe.radius + globe.range[1]);
+    let horizon = (radius / distance).acos() + over.min(1.0).acos();
     let reach = 2.0 * (bounds.radius / (2.0 * radius)).min(1.0).asin();
     let away = (view.eye / distance).angle_between(bounds.centre);
     away > horizon + reach
@@ -64,33 +76,33 @@ fn need(view: &View, bounds: &TileBounds) -> f64 {
     bounds.edge / (view.eye.distance(bounds.centre) - bounds.radius).max(1.0)
 }
 
-/// The tiles of a planet of `radius` for `view`. A node is drawn until every
-/// child in view is ready, so there are no holes.
-pub fn select(radius: f64, view: &View, tiles: &mut impl Tiles, out: &mut Selection) {
+/// The tiles of a planet for `view`. A node is drawn until every child in view
+/// is ready, so there are no holes.
+pub fn select(globe: &Globe, view: &View, tiles: &mut impl Tiles, out: &mut Selection) {
     out.clear();
-    let finest = finest_level(radius);
+    let finest = finest_level(globe.radius);
     for face in 0..6 {
         let root = TileId::root(face);
-        let bounds = root.bounds(radius);
-        if tiles.ready(root) {
-            visit(radius, finest, view, root, bounds, tiles, out);
+        if let Some(range) = tiles.ready(root) {
+            visit(globe, finest, view, root, range, tiles, out);
         } else {
             out.wanted.push((root, f64::MAX));
         }
     }
 }
 
-/// `tile` is ready.
+/// `tile` is ready, and its ground is within `range`.
 fn visit(
-    radius: f64,
+    globe: &Globe,
     finest: u8,
     view: &View,
     tile: TileId,
-    bounds: TileBounds,
+    range: [f64; 2],
     tiles: &mut impl Tiles,
     out: &mut Selection,
 ) {
-    if hidden(view, radius, &bounds) {
+    let bounds = tile.bounds(globe.radius, range);
+    if hidden(view, globe, &bounds) {
         return;
     }
     let gap = view.eye.distance(bounds.centre) - bounds.radius;
@@ -98,27 +110,26 @@ fn visit(
         out.draw.push(tile);
         return;
     }
-    let children = tile.children().map(|child| (child, child.bounds(radius)));
     let mut all = true;
-    let mut ready = [false; 4];
-    for ((child, bounds), ready) in children.iter().zip(&mut ready) {
-        if hidden(view, radius, bounds) {
-            continue;
+    let children = tile.children().map(|child| {
+        // Its own heights are not known before it is there.
+        let bounds = child.bounds(globe.radius, range);
+        if hidden(view, globe, &bounds) {
+            return None;
         }
-        *ready = tiles.ready(*child);
-        if !*ready {
+        let ready = tiles.ready(child);
+        if ready.is_none() {
             all = false;
-            out.wanted.push((*child, need(view, bounds)));
+            out.wanted.push((child, need(view, &bounds)));
         }
-    }
+        ready.map(|range| (child, range))
+    });
     if !all {
         out.draw.push(tile);
         return;
     }
-    for ((child, bounds), ready) in children.into_iter().zip(ready) {
-        if ready {
-            visit(radius, finest, view, child, bounds, tiles, out);
-        }
+    for (child, range) in children.into_iter().flatten() {
+        visit(globe, finest, view, child, range, tiles, out);
     }
 }
 
@@ -133,16 +144,16 @@ mod tests {
     struct Every;
 
     impl Tiles for Every {
-        fn ready(&mut self, _: TileId) -> bool {
-            true
+        fn ready(&mut self, _: TileId) -> Option<[f64; 2]> {
+            Some([0.0; 2])
         }
     }
 
     struct Some_(HashSet<TileId>);
 
     impl Tiles for Some_ {
-        fn ready(&mut self, tile: TileId) -> bool {
-            self.0.contains(&tile)
+        fn ready(&mut self, tile: TileId) -> Option<[f64; 2]> {
+            self.0.contains(&tile).then_some([0.0; 2])
         }
     }
 
@@ -155,8 +166,39 @@ mod tests {
 
     fn selected(eye: DVec3, tiles: &mut impl Tiles) -> Selection {
         let mut out = Selection::default();
-        select(EARTH, &all_round(eye), tiles, &mut out);
+        let globe = Globe {
+            radius: EARTH,
+            range: [0.0; 2],
+        };
+        select(&globe, &all_round(eye), tiles, &mut out);
         out
+    }
+
+    /// Standing on a mountain is as near to the ground as standing on a beach.
+    #[test]
+    fn it_reaches_the_finest_level_on_a_mountain_too() {
+        struct Raised;
+        impl Tiles for Raised {
+            fn ready(&mut self, _: TileId) -> Option<[f64; 2]> {
+                Some([5000.0; 2])
+            }
+        }
+        let globe = Globe {
+            radius: EARTH,
+            range: [-3000.0, 6000.0],
+        };
+        let way = DVec3::new(0.3, 0.8, -0.2).normalize();
+        let mut out = Selection::default();
+        select(
+            &globe,
+            &all_round(way * (EARTH + 5002.0)),
+            &mut Raised,
+            &mut out,
+        );
+        assert!(out.draw.iter().any(|t| t.level == finest_level(EARTH)));
+        // More than on a beach: from up here the horizon is far away. This is
+        // all the way round, and a view shows about a quarter of it.
+        assert!(out.draw.len() < 1500, "{}", out.draw.len());
     }
 
     #[test]

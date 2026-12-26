@@ -1,16 +1,22 @@
 //! What Planet Terrain's crates agree on.
 
+use std::sync::Arc;
+
 use glam::{DQuat, DVec3};
+use terrain_world::{Ground, Recipe};
 
 /// A planet as it is placed this frame, in the world.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Planet {
     /// Names the planet from one frame to the next.
     pub id: u64,
     pub centre: DVec3,
     pub rotation: DQuat,
-    /// Metres from its middle to its ground.
-    pub radius: f64,
+    /// Its ground, at its radius here.
+    pub ground: Arc<Ground>,
+    /// What the ground was made from. Its colours are read from here, so that
+    /// a change of colour alone builds no ground.
+    pub recipe: Arc<Recipe>,
 }
 
 /// The payload key the scene publishes its planets under.

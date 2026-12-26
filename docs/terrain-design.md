@@ -1,5 +1,8 @@
 # Seamless space-to-planet terrain: design
 
+> The recipe, heights and biomes here were replaced by the `.planet` file: see
+> [planet-editor-spec.md](planet-editor-spec.md#what-the-terrain-design-has-to-change).
+
 Written 2026-12-26.
 
 ## Summary

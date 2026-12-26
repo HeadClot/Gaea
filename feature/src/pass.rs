@@ -13,9 +13,12 @@ use helio_feature_api::{Feature, FeatureRegistrar, pass_node};
 use helio_frame_api::gbuffer::{self, GBufferTargets};
 use helio_frame_api::{FrameNode, Phase};
 use terrain_api::{PLANETS, Planet};
-use terrain_world::{Selection, TileId, Tiles, VERTICES, View, indices, select};
+use terrain_world::{
+    Globe, Ground, LAYERS, Recipe, SLOTS as BIOMES, Selection, TileId, Tiles, VERTICES, View,
+    indices, select,
+};
 
-use crate::cache::{Cache, Key, SLOT_BYTES, SLOTS};
+use crate::cache::{Cache, Key, SLOT_BYTES, SLOTS, Wanted};
 
 /// A drawn tile as the GPU reads it.
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -27,8 +30,61 @@ struct GpuTile {
     prev_centre: [f32; 3],
     moving: u32,
     prev_turn: [f32; 4],
-    level: u32,
+    /// Which of the frame's planets it is part of.
+    planet: u32,
     pad: [u32; 3],
+    /// The way out at its middle, times its distance from the planet's.
+    out: [f32; 3],
+    pad_out: u32,
+}
+
+/// A layer of a biome's ground as the GPU reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct GpuLayer {
+    color: [f32; 3],
+    /// 0 for a layer that is not there.
+    used: u32,
+    /// Degrees from flat it lies between.
+    slope: [f32; 2],
+    pad: [f32; 2],
+}
+
+/// The layers of one planet: [`LAYERS`] for each slot.
+const PLANET_LAYERS: usize = BIOMES * LAYERS;
+
+fn layers(recipe: &Recipe) -> [GpuLayer; PLANET_LAYERS] {
+    let mut out = [GpuLayer::zeroed(); PLANET_LAYERS];
+    for biome in recipe.biomes.values() {
+        let slot = usize::from(biome.slot);
+        if slot >= BIOMES {
+            continue;
+        }
+        let place = &mut out[slot * LAYERS..][..LAYERS];
+        // Without layers it looks as it does on the map.
+        place[0] = GpuLayer {
+            color: biome.map_color.linear(),
+            used: 1,
+            slope: [-90.0, 180.0],
+            pad: [0.0; 2],
+        };
+        for (to, layer) in place.iter_mut().zip(&biome.layers) {
+            // What starts at flat ground, or ends at a wall, has no edge there.
+            let slope = layer.slope_deg.map_or([-90.0, 180.0], |[from, to]| {
+                [
+                    if from <= 0.0 { -90.0 } else { from as f32 },
+                    if to >= 90.0 { 180.0 } else { to as f32 },
+                ]
+            });
+            *to = GpuLayer {
+                color: layer.color.linear(),
+                used: 1,
+                slope,
+                pad: [0.0; 2],
+            };
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -84,7 +140,16 @@ struct Buffers {
     indices: wgpu::Buffer,
     tiles: wgpu::Buffer,
     frame: wgpu::Buffer,
+    layers: wgpu::Buffer,
     index_count: u32,
+}
+
+/// A planet as it was last drawn.
+struct Shown {
+    centre: DVec3,
+    turn: DQuat,
+    /// It stays until every tile in view of a new one is there.
+    ground: Arc<Ground>,
 }
 
 /// Draws the planets the scene publishes ([`PLANETS`]).
@@ -95,9 +160,11 @@ pub struct TerrainPass {
     /// Made when there is first a planet.
     buffers: Option<Buffers>,
     group: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    /// Whose layers are on the GPU, in order.
+    looks: Vec<Arc<Recipe>>,
     cache: Cache,
-    /// Where each planet was last frame.
-    before: HashMap<u64, (DVec3, DQuat)>,
+    /// Each planet, last frame.
+    before: HashMap<u64, Shown>,
     selection: Selection,
     drawn: u32,
     stats: SharedStats,
@@ -106,14 +173,24 @@ pub struct TerrainPass {
 /// The tiles of one planet in the cache.
 struct PlanetTiles<'a> {
     cache: &'a mut Cache,
-    radius: u64,
+    ground: u64,
 }
 
 impl Tiles for PlanetTiles<'_> {
-    fn ready(&mut self, tile: TileId) -> bool {
-        let radius = self.radius;
-        self.cache.get(Key { radius, tile }).is_some()
+    fn ready(&mut self, tile: TileId) -> Option<[f64; 2]> {
+        let ground = self.ground;
+        self.cache.get(Key { ground, tile }).map(|held| held.range)
     }
+}
+
+/// Finds the tiles of `ground` for `view`, and says which are missing.
+fn select_tiles(cache: &mut Cache, ground: &Ground, view: &View, out: &mut Selection) {
+    let globe = Globe {
+        radius: ground.radius(),
+        range: ground.range(),
+    };
+    let ground = ground.fingerprint();
+    select(&globe, view, &mut PlanetTiles { cache, ground }, out);
 }
 
 impl TerrainPass {
@@ -169,6 +246,7 @@ impl TerrainPass {
             pipeline,
             buffers: None,
             group: None,
+            looks: Vec::new(),
             cache: Cache::new(),
             before: HashMap::new(),
             selection: Selection::default(),
@@ -210,8 +288,35 @@ impl TerrainPass {
                 size_of::<GpuFrame>() as u64,
                 wgpu::BufferUsages::UNIFORM,
             ),
+            layers: Self::layer_buffer(device, 1),
             index_count: list.len() as u32,
         }
+    }
+
+    fn layer_buffer(device: &wgpu::Device, planets: usize) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("terrain layers"),
+            size: (planets * PLANET_LAYERS * size_of::<GpuLayer>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    /// Writes the planets' layers when they are not the ones that are there.
+    fn upload_layers(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, planets: &[Planet]) {
+        let same = self.looks.len() == planets.len()
+            && std::iter::zip(&self.looks, planets).all(|(a, b)| Arc::ptr_eq(a, &b.recipe));
+        let Some(buffers) = self.buffers.as_mut().filter(|_| !same) else {
+            return;
+        };
+        let all: Vec<GpuLayer> = planets.iter().flat_map(|p| layers(&p.recipe)).collect();
+        let bytes: &[u8] = bytemuck::cast_slice(&all);
+        if buffers.layers.size() < bytes.len() as u64 {
+            buffers.layers = Self::layer_buffer(device, planets.len().next_power_of_two());
+            self.group = None;
+        }
+        queue.write_buffer(&buffers.layers, 0, bytes);
+        self.looks = planets.iter().map(|planet| planet.recipe.clone()).collect();
     }
 }
 
@@ -241,11 +346,15 @@ impl RenderPass for TerrainPass {
             (self.buffers, self.group) = (None, None);
             self.cache = Cache::new();
             self.before.clear();
+            self.looks.clear();
             return Ok(());
         };
-        let buffers = self
-            .buffers
+        self.buffers
             .get_or_insert_with(|| Self::make_buffers(ctx.device, ctx.queue));
+        self.upload_layers(ctx.device, ctx.queue, &planets);
+        let Some(buffers) = &self.buffers else {
+            return Ok(());
+        };
         self.cache.frame += 1;
         self.cache.upload(ctx.queue, &buffers.vertices);
 
@@ -258,9 +367,9 @@ impl RenderPass for TerrainPass {
             .map(|plane| DVec4::from(glam::Vec4::from(plane)));
 
         let mut tiles: Vec<GpuTile> = Vec::new();
-        let mut wanted: Vec<(Key, f64)> = Vec::new();
+        let mut wanted: Vec<Wanted> = Vec::new();
         let mut before = HashMap::with_capacity(planets.len());
-        for planet in planets.iter() {
+        for (index, planet) in planets.iter().enumerate() {
             let turn = planet.rotation;
             let back = turn.inverse();
             let place = planet.centre - origin;
@@ -275,34 +384,43 @@ impl RenderPass for TerrainPass {
                     ((back * normal) / length).extend((plane.w + normal.dot(place)) / length)
                 }),
             };
-            let radius = planet.radius.to_bits();
-            select(
-                planet.radius,
-                &view,
-                &mut PlanetTiles {
-                    cache: &mut self.cache,
-                    radius,
-                },
-                &mut self.selection,
-            );
-            wanted.extend(
-                self.selection
-                    .wanted
-                    .iter()
-                    .map(|&(tile, need)| (Key { radius, tile }, need)),
-            );
-            let (was_centre, was_turn) = self
-                .before
-                .get(&planet.id)
-                .copied()
-                .unwrap_or((planet.centre, turn));
+            let was = self.before.remove(&planet.id);
+            select_tiles(&mut self.cache, &planet.ground, &view, &mut self.selection);
+            wanted.extend(self.selection.wanted.iter().map(|&(tile, need)| Wanted {
+                ground: planet.ground.clone(),
+                tile,
+                need,
+            }));
+            // A changed planet keeps its old ground until all of the new one
+            // that is in view is there, and then changes in one frame. Without
+            // room for both, it changes at once.
+            let mut ground = &planet.ground;
+            if let Some(was) = &was
+                && was.ground.fingerprint() != ground.fingerprint()
+                && !self.selection.wanted.is_empty()
+                && !self.cache.full
+            {
+                select_tiles(&mut self.cache, &was.ground, &view, &mut self.selection);
+                ground = &was.ground;
+            }
+            let (was_centre, was_turn) = was
+                .as_ref()
+                .map_or((planet.centre, turn), |was| (was.centre, was.turn));
             let moving = u32::from(was_centre != planet.centre || was_turn != turn);
-            before.insert(planet.id, (planet.centre, turn));
+            before.insert(
+                planet.id,
+                Shown {
+                    centre: planet.centre,
+                    turn,
+                    ground: ground.clone(),
+                },
+            );
+            let ground = ground.fingerprint();
             for &tile in &self.selection.draw {
                 if tiles.len() == SLOTS {
                     break;
                 }
-                let Some(held) = self.cache.get(Key { radius, tile }) else {
+                let Some(held) = self.cache.get(Key { ground, tile }) else {
                     continue;
                 };
                 tiles.push(GpuTile {
@@ -314,13 +432,15 @@ impl RenderPass for TerrainPass {
                         .to_array(),
                     moving,
                     prev_turn: was_turn.as_quat().to_array(),
-                    level: u32::from(tile.level),
+                    planet: index as u32,
                     pad: [0; 3],
+                    out: held.centre.as_vec3().to_array(),
+                    pad_out: 0,
                 });
             }
         }
         self.before = before;
-        self.cache.request(&mut wanted);
+        self.cache.request(wanted);
         self.drawn = tiles.len() as u32;
         if !tiles.is_empty() {
             ctx.queue
@@ -341,8 +461,9 @@ impl RenderPass for TerrainPass {
                 &buffers.frame,
                 &buffers.vertices,
                 &buffers.tiles,
+                &buffers.layers,
             ];
-            let entries: [wgpu::BindGroupEntry<'_>; 4] =
+            let entries: [wgpu::BindGroupEntry<'_>; 5] =
                 std::array::from_fn(|i| wgpu::BindGroupEntry {
                     binding: i as u32,
                     resource: entries[i].as_entire_binding(),
@@ -440,6 +561,40 @@ impl Feature for TerrainFeature {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_biome_has_its_layers_or_its_map_colour() {
+        let text = include_str!("../../world/starts/temperate.planet");
+        let mut recipe = terrain_world::from_text(text).expect("reads").recipe;
+        recipe
+            .biomes
+            .get_mut("beach")
+            .expect("beach")
+            .layers
+            .clear();
+        let all = layers(&recipe);
+        let of = |id: &str| &all[usize::from(recipe.biomes[id].slot) * LAYERS..][..LAYERS];
+        let used = |id| of(id).iter().filter(|layer| layer.used == 1).count();
+        assert_eq!((used("grass"), used("beach")), (2, 1));
+        assert_eq!(of("grass")[1].slope, [32.0, 180.0]);
+        assert_eq!(
+            of("beach")[0].color,
+            recipe.biomes["beach"].map_color.linear()
+        );
+        assert!(all[11 * LAYERS..].iter().all(|layer| layer.used == 0));
+    }
+
+    /// The rows are written as they lie in memory.
+    #[test]
+    fn rows_are_as_large_as_the_shader_reads_them() {
+        assert_eq!(size_of::<GpuTile>(), 96);
+        assert_eq!(size_of::<GpuLayer>(), 32);
+        assert_eq!(size_of::<terrain_world::Vertex>(), 24);
+        assert!(
+            SLOTS as u64 * SLOT_BYTES <= 128 << 20,
+            "past the least a device binds"
+        );
+    }
 
     #[test]
     fn the_shader_as_the_gpu_gets_it_is_valid() {

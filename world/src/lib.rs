@@ -1,12 +1,21 @@
-//! A planet as a cube sphere: six faces, each a quadtree of tiles.
+//! A planet: what a designer decided ([`Recipe`], the `.planet` file), the
+//! ground that follows from it ([`Ground`]), and that ground as a cube sphere
+//! of six faces, each a quadtree of tiles.
 //!
 //! Everything is in the planet's own frame, its middle at zero. Distances are
 //! `f64`; only offsets from a tile's centre are `f32`.
 
+mod file;
+mod ground;
 mod mesh;
+mod noise;
+mod recipe;
 mod select;
 mod tile;
 
+pub use file::{EXTENSION, FileError, FileNote, Loaded, from_text, to_text};
+pub use ground::{Ground, Patch, Sample};
 pub use mesh::{GRID, TileMesh, VERTICES, Vertex, indices};
-pub use select::{Selection, Tiles, View, select};
+pub use recipe::*;
+pub use select::{Globe, Selection, Tiles, View, select};
 pub use tile::{TileBounds, TileId, finest_level};

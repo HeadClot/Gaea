@@ -12,6 +12,7 @@ default = ["gpu"]
 gpu = ["dep:helio-core"]
 
 [dependencies]
+terrain_world = { workspace = true }
 glam = { workspace = true }
 helio-core = { workspace = true, optional = true }
 
