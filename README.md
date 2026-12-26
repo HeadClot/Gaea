@@ -22,6 +22,59 @@ It does not have these yet:
 - Shadows cast by the ground
 - Material textures, or water: a sea is only blue ground below sea level
 
+## The planet editor
+
+Open a `.planet` file and it shows in a tab of the Pulsar editor, with a globe drawn by the same renderer as in the game, a
+flat map, and the biomes with how much of the planet each one covers.
+
+![The planet editor with an Earth-like planet: the biome list, the globe and the flat map](docs/images/editor/planet-editor.png)
+
+**Start from a planet.** A new file offers six planets, a random one and an empty one. Try as many as you like: each click can be
+undone.
+
+![Clicking through the starting planets, then keeping one](docs/images/editor/start.gif)
+
+| Volcanic | Desert |
+| --- | --- |
+| ![The volcanic starting planet](docs/images/editor/volcanic.png) | ![The desert starting planet](docs/images/editor/desert.png) |
+
+**Fly from orbit to the ground.** Drag to turn the planet, scroll to come closer, and double-click to land.
+
+![Landing on a snowy mountain and flying back up](docs/images/editor/land.gif)
+
+**See what shapes it.** Views colour the planet by its biomes, temperature, moisture, height, or what was painted.
+
+![Going through the six views on the globe and the flat map](docs/images/editor/views.gif)
+
+**Ask why.** Click a place and the editor says which biome grows there, why, and what would grow there next.
+
+![Clicking places on the globe; a card explains each one](docs/images/editor/why.gif)
+
+**Go there.** Each biome in the list has a button that flies to a place where it grows.
+
+![Flying to a rainforest and then to high peaks](docs/images/editor/go-there.gif)
+
+**Move the sun.** A slider sets the time of day.
+
+![Night gives way to day as the slider moves](docs/images/editor/sun.gif)
+
+Undo, redo and save work as in the other editors, and open levels show your changes before you save.
+
+These are planned, and not there yet:
+
+- moving biomes on a climate chart
+- an inspector for a biome's values
+- presets
+- checks that point out mistakes
+- painting
+
+![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
+
+This last picture shows the planned climate chart and comes from a clickable mockup, not from the editor.
+
+- [Spec](docs/planet-editor-spec.md)
+- [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it
+
 ## Gaea and Orrery
 
 [Orrery](https://github.com/HeadClot/Plugin_Orrery) is a solar system layout tool for Pulsar, where designers lay out
@@ -127,32 +180,6 @@ repository.
 ## Design
 
 The [design note](docs/terrain-design.md) describes the whole plan. The code differs from it in places.
-
-## The planet editor
-
-Open a `.planet` file and it shows in a tab of the Pulsar editor:
-
-- a globe, drawn by the same renderer as in the game, and a flat map
-- the list of biomes
-- views that colour the planet by one thing, such as its temperature
-- a probe that says what is at a point
-- starting planets to begin from
-- save and undo
-
-These are planned, and not there yet:
-
-- moving biomes on a climate chart
-- an inspector for a biome's values
-- presets
-- checks that point out mistakes
-- painting
-
-![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
-
-The picture shows the planned climate chart and comes from a clickable mockup, not from the editor.
-
-- [Spec](docs/planet-editor-spec.md)
-- [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it
 
 ## License
 

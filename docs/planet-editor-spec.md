@@ -618,16 +618,22 @@ Not built:
 
 The globe has room for 1,024 tiles, about 110 MB, as every view of a level has. That is twice the budget of the preview.
 
-Measured numbers are under [Budgets](#budgets). These are still missing:
+**Seen running** on 2026-12-26 in the editor, on a Ryzen 7 5700X while other builds kept the computer busy. Clicks and keys were
+simulated. Tried: the start page, the six views, the probe, *Go there*, landing, turning, zooming, the sun, undo, redo, save and
+opening again. A file saved without a change, and one opened again and saved, kept every byte. That try found four faults, now
+fixed: the sun shone from the opposite side, the flat map was cut off, a temperature could read "-0 °C", and for about half a
+second another view showed the old ground in the new view's colours.
 
-MEASURED:
+| What | Measured | Target |
+| --- | --- | --- |
+| Tab open to the flat map | 0.1 s | 0.3 s |
+| Tab open to the globe, complete | 2.2 s | 2 s |
+| The same for the first planet after the editor starts, while shaders compile | 7 to 18 s | none |
+| Another view until the globe changes, from orbit and on the ground | 0.1 to 0.2 s | next frame |
+| Terrain's GPU time | 0.35 ms from orbit, 2.1 ms on the ground | none |
 
-- Tab open to the first picture of the globe: `___` s, and to the flat map: `___` s
-- Another view until all its tiles are there, from orbit: `___` s, and on the ground: `___` s
-- Another starting point until all its tiles are there, from orbit: `___` s
-- The editor's drawing thread while the planet is dragged: `___` ms a frame
-- GPU time of the globe, from orbit and on the ground: `___` ms at `___` × `___` pixels
-- Flat map, 512 × 256, on a quiet computer: `___` ms
+Not measured: another starting point until it is complete, the editor's drawing thread while a planet is dragged, and the flat
+map alone on a quiet computer. More numbers are under [Budgets](#budgets).
 
 ### Risks
 
