@@ -18,12 +18,72 @@ use engine_backend::subsystems::render::helio_renderer::pipelines;
 use glam::DVec3;
 use pulsar_scene_model::attachments::NewInstance;
 use pulsar_scenedb::{Entity, World};
-use pulsar_world_registry::{ComponentPayload, attach_component, components_with_method};
+use pulsar_world_registry::{
+    ComponentPayload, attach_component, components_with_method, get_component_property,
+    set_component_property,
+};
 use serde_json::{Value, json};
 use terrain_component::{PlacedPlanet, Planet};
 
+const SKY: &str = "AtmosphereComponent";
 /// The method by which a sky takes on a planet's air, as in any level.
 const FOLLOW_GROUND: &str = "follow_ground";
+
+/// The highest the air of the globe goes, in sizes of the planet.
+const MOST_AIR: f64 = 0.5;
+/// The sky takes no layer of air thinner than this.
+const LEAST_LAYER_KM: f64 = 0.01;
+const THICKNESS: &str = "thickness_km";
+/// The layers of the air: how high each reaches, and what fills it.
+const LAYERS: [(&str, &[&str]); 3] = [
+    ("rayleigh_scale_height_km", &["rayleigh_scattering"]),
+    ("mie_scale_height_km", &["mie_scattering", "mie_absorption"]),
+    ("ozone_width_km", &["ozone_absorption"]),
+];
+
+/// Lowers the air of a small planet, so that the whole planet is seen from
+/// outside of it. Air is as high on every planet, 100 km for most kinds, which
+/// is far out for a planet of 20 km. Each layer keeps as much air as it had, so
+/// the planet looks like a larger one of the same kind. `None` leaves the air as
+/// it is.
+fn lowered(
+    radius_m: f64,
+    read: impl Fn(&str) -> Result<Value, String>,
+) -> Result<Option<Vec<(&'static str, Value)>>, String> {
+    let number = |name: &str| {
+        let value = read(name)?;
+        value.as_f64().ok_or(format!("{name} is no number"))
+    };
+    let thickness = number(THICKNESS)?;
+    let most = radius_m / 1000.0 * MOST_AIR;
+    if thickness <= most {
+        return Ok(None);
+    }
+    let by = most / thickness;
+    let middle = "ozone_center_km";
+    let mut out = vec![
+        (THICKNESS, json!(most)),
+        (middle, json!(number(middle)? * by)),
+    ];
+    for (height, contents) in LAYERS {
+        let before = number(height)?;
+        if before <= 0.0 {
+            continue;
+        }
+        let after = (before * by).max(LEAST_LAYER_KM);
+        out.push((height, json!(after)));
+        for name in contents {
+            let channels = read(name)?;
+            let channels = channels.as_array().ok_or(format!("{name} is no list"))?;
+            let denser = channels.iter().map(|channel| {
+                let channel = channel.as_f64().unwrap_or_default();
+                channel * before / after
+            });
+            out.push((*name, denser.collect()));
+        }
+    }
+    Ok(Some(out))
+}
 
 /// The air round a planet.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +127,18 @@ impl Sky {
             world
                 .call_component_method(instance, sky, FOLLOW_GROUND, &mut arguments)
                 .map_err(|error| format!("{error:?}"))?;
+        }
+        Ok(())
+    }
+
+    /// See [`lowered`]. `object` has the sky.
+    fn lower(&self, world: &mut World, object: Entity) -> Result<(), String> {
+        let read = |name: &str| {
+            get_component_property(world, object, SKY, 0, name).map_err(|error| error.to_string())
+        };
+        for (name, value) in lowered(self.radius_m, read)?.unwrap_or_default() {
+            set_component_property(world, object, SKY, 0, name, value)
+                .map_err(|error| error.to_string())?;
         }
         Ok(())
     }
@@ -116,8 +188,12 @@ fn spawn_sky(world: &mut World, sky: Option<&Sky>, centre: DVec3) -> Result<Enti
         .map_err(|error| error.to_string())?;
     let space = json!({ "placement": "OpenSpace", "clouds_enabled": false });
     // Air of a name that nobody knows leaves the stars.
-    let filled = attach(world, object, "AtmosphereComponent", space)
-        .and_then(|instance| sky.map_or(Ok(()), |sky| sky.fill(world, instance)));
+    let filled = attach(world, object, SKY, space).and_then(|instance| {
+        sky.map_or(Ok(()), |sky| {
+            sky.fill(world, instance)?;
+            sky.lower(world, object)
+        })
+    });
     if let Err(error) = filled {
         tracing::warn!("the globe has no air: {error}");
     }
@@ -212,6 +288,51 @@ pub fn build(shown: Shown) -> Result<Built, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_whole_of_a_small_planet_is_seen_from_outside_its_air() {
+        use std::collections::BTreeMap;
+        use terrain_design::camera::{Camera, Lens};
+
+        let earth = BTreeMap::from([
+            (THICKNESS, json!(100.0)),
+            ("rayleigh_scale_height_km", json!(8.0)),
+            ("rayleigh_scattering", json!([0.005, 0.013, 0.033])),
+            ("mie_scale_height_km", json!(1.2)),
+            ("mie_scattering", json!([0.004, 0.004, 0.004])),
+            ("mie_absorption", json!([0.0004, 0.0004, 0.0004])),
+            ("ozone_center_km", json!(25.0)),
+            ("ozone_width_km", json!(15.0)),
+            ("ozone_absorption", json!([0.0006, 0.0018, 0.0])),
+        ]);
+        let lower = |radius_m: f64| {
+            let read = |name: &str| earth.get(name).cloned().ok_or(name.to_owned());
+            lowered(radius_m, read).expect("reads")
+        };
+        assert_eq!(lower(200_000.0), None, "a large one keeps its air");
+        for radius_m in [1000.0, 20_000.0, 45_000.0, 199_000.0] {
+            let mut air = earth.clone();
+            air.extend(lower(radius_m).expect("a small one"));
+            let recipe = terrain_component::terrain_world::Recipe::bare();
+            let ground = terrain_component::terrain_world::Ground::new(&recipe, radius_m, None);
+            for (fov_y, aspect) in [(0.8, 0.5), (0.8, 2.0), (1.2, 1.0)] {
+                let height = Camera::whole(&ground, Lens { fov_y, aspect }).height();
+                let top = air[THICKNESS].as_f64().expect("a number") * 1000.0;
+                assert!(height > top, "{radius_m}: {height} m is below {top} m");
+            }
+            // As much of everything above each place as before.
+            for (height, contents) in LAYERS {
+                let much = |air: &BTreeMap<&str, Value>, name: &str| {
+                    air[name][1].as_f64().expect("a number")
+                        * air[height].as_f64().expect("a number")
+                };
+                for name in contents {
+                    let (now, before) = (much(&air, name), much(&earth, name));
+                    assert!((now - before).abs() < 1.0e-9, "{name} at {radius_m}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn light_shines_away_from_the_sun() {
