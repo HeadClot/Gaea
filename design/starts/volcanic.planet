@@ -292,6 +292,6 @@
       ]
     }
   },
-  "air": "Dense",
+  "air": "Thin",
   "gravity_m_s2": 8.8
 }

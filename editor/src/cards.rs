@@ -69,7 +69,8 @@ fn told(probe: &Probe, recipe: &Recipe) -> (String, Vec<String>) {
         reason.to_string(),
         t!(
             "Terrain.Probe.Place",
-            temperature = format!("{:.0}", probe.temperature_c + 0.0),
+            // Zero has no sign.
+            temperature = format!("{:.0}", probe.temperature_c.round() + 0.0),
             moisture = format!("{:.0}", probe.moisture),
             height = height,
             latitude = latitude

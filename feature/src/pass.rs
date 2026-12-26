@@ -148,8 +148,24 @@ struct Buffers {
 struct Shown {
     centre: DVec3,
     turn: DQuat,
-    /// It stays until every tile in view of a new one is there.
+    look: Look,
+}
+
+/// A ground with the recipe that colours it. The two only make sense together:
+/// a tile's vertices name biomes by their place in the recipe.
+#[derive(Clone)]
+struct Look {
     ground: Arc<Ground>,
+    recipe: Arc<Recipe>,
+}
+
+impl Look {
+    /// The look before this one, if that is the one to draw. It stays until
+    /// every tile in view of a new ground is there; new colours of the same
+    /// ground show at once.
+    fn held<'a>(&self, was: Option<&'a Self>, waiting: bool) -> Option<&'a Self> {
+        was.filter(|was| waiting && was.ground.fingerprint() != self.ground.fingerprint())
+    }
 }
 
 /// Draws the planets the scene publishes ([`PLANETS`]).
@@ -303,20 +319,25 @@ impl TerrainPass {
     }
 
     /// Writes the planets' layers when they are not the ones that are there.
-    fn upload_layers(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, planets: &[Planet]) {
-        let same = self.looks.len() == planets.len()
-            && std::iter::zip(&self.looks, planets).all(|(a, b)| Arc::ptr_eq(a, &b.recipe));
+    fn upload_layers(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        looks: Vec<Arc<Recipe>>,
+    ) {
+        let same = self.looks.len() == looks.len()
+            && std::iter::zip(&self.looks, &looks).all(|(a, b)| Arc::ptr_eq(a, b));
         let Some(buffers) = self.buffers.as_mut().filter(|_| !same) else {
             return;
         };
-        let all: Vec<GpuLayer> = planets.iter().flat_map(|p| layers(&p.recipe)).collect();
+        let all: Vec<GpuLayer> = looks.iter().flat_map(|look| layers(look)).collect();
         let bytes: &[u8] = bytemuck::cast_slice(&all);
         if buffers.layers.size() < bytes.len() as u64 {
-            buffers.layers = Self::layer_buffer(device, planets.len().next_power_of_two());
+            buffers.layers = Self::layer_buffer(device, looks.len().next_power_of_two());
             self.group = None;
         }
         queue.write_buffer(&buffers.layers, 0, bytes);
-        self.looks = planets.iter().map(|planet| planet.recipe.clone()).collect();
+        self.looks = looks;
     }
 }
 
@@ -354,12 +375,9 @@ impl RenderPass for TerrainPass {
             self.looks.clear();
             return Ok(());
         };
-        self.buffers
+        let buffers = self
+            .buffers
             .get_or_insert_with(|| Self::make_buffers(ctx.device, ctx.queue));
-        self.upload_layers(ctx.device, ctx.queue, &planets);
-        let Some(buffers) = &self.buffers else {
-            return Ok(());
-        };
         self.cache.frame += 1;
         self.cache.upload(ctx.queue, &buffers.vertices);
 
@@ -374,6 +392,7 @@ impl RenderPass for TerrainPass {
         let mut tiles: Vec<GpuTile> = Vec::new();
         let mut wanted: Vec<Wanted> = Vec::new();
         let mut before = HashMap::with_capacity(planets.len());
+        let mut looks = Vec::with_capacity(planets.len());
         for (index, planet) in planets.iter().enumerate() {
             let turn = planet.rotation;
             let back = turn.inverse();
@@ -399,15 +418,17 @@ impl RenderPass for TerrainPass {
             // A changed planet keeps its old ground until all of the new one
             // that is in view is there, and then changes in one frame. Without
             // room for both, it changes at once.
-            let mut ground = &planet.ground;
-            if let Some(was) = &was
-                && was.ground.fingerprint() != ground.fingerprint()
-                && !self.selection.wanted.is_empty()
-                && !self.cache.full
-            {
+            let mut look = Look {
+                ground: planet.ground.clone(),
+                recipe: planet.recipe.clone(),
+            };
+            let waiting = !self.selection.wanted.is_empty() && !self.cache.full;
+            if let Some(was) = look.held(was.as_ref().map(|was| &was.look), waiting) {
                 select_tiles(&mut self.cache, &was.ground, &view, &mut self.selection);
-                ground = &was.ground;
+                look = was.clone();
             }
+            looks.push(look.recipe.clone());
+            let ground = look.ground.fingerprint();
             let (was_centre, was_turn) = was
                 .as_ref()
                 .map_or((planet.centre, turn), |was| (was.centre, was.turn));
@@ -417,10 +438,9 @@ impl RenderPass for TerrainPass {
                 Shown {
                     centre: planet.centre,
                     turn,
-                    ground: ground.clone(),
+                    look,
                 },
             );
-            let ground = ground.fingerprint();
             for &tile in &self.selection.draw {
                 if tiles.len() == SLOTS {
                     break;
@@ -446,6 +466,10 @@ impl RenderPass for TerrainPass {
         }
         self.before = before;
         self.cache.request(wanted);
+        self.upload_layers(ctx.device, ctx.queue, looks);
+        let Some(buffers) = &self.buffers else {
+            return Ok(());
+        };
         self.drawn = tiles.len() as u32;
         if !tiles.is_empty() {
             ctx.queue
@@ -587,6 +611,37 @@ mod tests {
             recipe.biomes["beach"].map_color.linear()
         );
         assert!(all[11 * LAYERS..].iter().all(|layer| layer.used == 0));
+    }
+
+    /// New ground with the old colours, or the other way round, would show a
+    /// planet that never was.
+    #[test]
+    fn ground_and_colours_change_together() {
+        let text = include_str!("../../world/starts/temperate.planet");
+        let recipe = terrain_world::from_text(text).expect("reads").recipe;
+        let look = |recipe: &Recipe| Look {
+            ground: Arc::new(Ground::new(recipe, recipe.design_radius_m, None)),
+            recipe: Arc::new(recipe.clone()),
+        };
+        let was = look(&recipe);
+        let mut recoloured = recipe.clone();
+        recoloured
+            .biomes
+            .get_mut("beach")
+            .expect("beach")
+            .layers
+            .clear();
+        let mut other = recipe.clone();
+        other.seed += 1;
+        let (recoloured, other) = (look(&recoloured), look(&other));
+        let held = |new: &Look, waiting| {
+            new.held(Some(&was), waiting)
+                .map(|held| Arc::ptr_eq(&held.recipe, &was.recipe))
+        };
+        assert_eq!(held(&other, true), Some(true), "its tiles are not there");
+        assert_eq!(held(&other, false), None, "its tiles are there");
+        assert_eq!(held(&recoloured, true), None, "the ground is the same");
+        assert!(other.held(None, true).is_none(), "nothing was drawn before");
     }
 
     /// The rows are written as they lie in memory.

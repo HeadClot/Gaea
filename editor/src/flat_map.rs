@@ -72,7 +72,10 @@ impl PlanetEditor {
                 }),
             )
             .child(
+                // Out of the layout, where a picture asks for its own shape.
                 img(ImageSource::Render(picture))
+                    .absolute()
+                    .inset_0()
                     .size_full()
                     .object_fit(ObjectFit::Contain),
             )

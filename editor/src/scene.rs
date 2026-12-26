@@ -100,10 +100,11 @@ fn attach(world: &mut World, object: Entity, class: &str, data: Value) -> Result
     .map_err(|error| error.to_string())
 }
 
-/// The turn, in degrees, of a light that shines from `toward`.
+/// The turn, in degrees, of a light that shines from `toward`. A light shines
+/// down its own -Y.
 fn shining_from(toward: DVec3) -> [f32; 3] {
     let toward = toward.try_normalize().unwrap_or(DVec3::Z);
-    let (y, x) = (toward.x.atan2(toward.z), (-toward.y).asin());
+    let (y, x) = (toward.x.atan2(toward.z), toward.y.clamp(-1.0, 1.0).acos());
     [x.to_degrees() as f32, y.to_degrees() as f32, 0.0]
 }
 
@@ -221,8 +222,7 @@ mod tests {
         ] {
             let [x, y, _] = shining_from(toward).map(|degrees| f64::from(degrees).to_radians());
             let turn = glam::DQuat::from_rotation_y(y) * glam::DQuat::from_rotation_x(x);
-            // A light shines along its own -Z.
-            assert!((turn * DVec3::NEG_Z + toward).length() < 1.0e-6);
+            assert!((turn * DVec3::NEG_Y + toward).length() < 1.0e-6);
         }
     }
 }
