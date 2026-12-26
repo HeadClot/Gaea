@@ -43,7 +43,8 @@ on the globe and the map. The white haze shows which climates the planet has. Do
 ![The savanna is dragged to a cooler, wetter climate and the planet follows](docs/images/editor/drag-biome.gif)
 
 **Start from a preset.** Drop one of 24 biomes on the planet, and it grows wherever the climate is like that. Hold Alt, and it is
-painted only there. Your own biomes can be saved as presets for the other planets of a project.
+painted only there. Your own biomes can be saved as presets for the other planets of a project. Open one from the content
+browser to change it.
 
 ![A swamp is dropped on the globe, then a moor is painted in one place](docs/images/editor/presets.gif)
 

@@ -83,18 +83,21 @@ impl PlanetEditor {
                 .label(t!("Terrain.Tool.Layout").to_string())
                 .on_click(cx.listener(|this, _, window, cx| this.reset_layout(window, cx))),
             )
-            .child(gap(cx))
-            .child(
-                button(
-                    "planet-randomise",
-                    t!("Terrain.Tool.RandomiseTip").to_string(),
-                    &Randomise,
-                )
-                .icon(IconName::DiceFive)
-                .label(t!("Terrain.Tool.Randomise").to_string())
-                .selected(self.randomise_is_open())
-                .on_click(cx.listener(|this, _, _, cx| this.toggle_randomise(cx))),
+            .children((!self.is_preset(cx)).then(|| self.randomise_button(cx)))
+    }
+
+    fn randomise_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        h_flex().gap_1().child(gap(cx)).child(
+            button(
+                "planet-randomise",
+                t!("Terrain.Tool.RandomiseTip").to_string(),
+                &Randomise,
             )
+            .icon(IconName::DiceFive)
+            .label(t!("Terrain.Tool.Randomise").to_string())
+            .selected(self.randomise_is_open())
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_randomise(cx))),
+        )
     }
 
     /// Stands out while there is something to save.

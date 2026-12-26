@@ -1,6 +1,7 @@
 # terrain plugin, editor UI - en
 
 Terrain.Tab.Name: Planet
+Terrain.Tab.Preset: Biome Preset
 Terrain.Tab.Loading: Opening...
 Terrain.Tab.Editor: Planet Editor
 

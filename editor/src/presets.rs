@@ -301,6 +301,10 @@ impl PlanetEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<u8> {
+        // One can be dragged here from another tab.
+        if self.is_preset(cx) {
+            return None;
+        }
         self.finish_typing(cx);
         let what = t!("Terrain.Presets.Undo", name = preset.name).to_string();
         let added = self.edit(what, cx, |recipe| {

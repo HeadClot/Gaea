@@ -393,8 +393,10 @@ turned into a sparse picture later, as a new kind of stroke.
 - **Planets:** the starting points are ordinary `.planet` files in `design/starts/`, as in Orrery's `starts/`. Only
   *Temperate* is in `world/starts/`, because the tests of the ground use it too. *Empty* is made by code.
 - **Biomes:** built-in ones are data in `presets/built_in.json`. A project's own are `.biome` files in
-  `assets/biome_presets/`, made with *Save as preset*, which never writes over another one. The content browser does not know
-  this file type yet.
+  `assets/biome_presets/`, made with *Save as preset*, which never writes over another one.
+- **A `.biome` file opens** from the content browser in the same kind of tab, on a planet made for it. One with a climate covers
+  all of that planet. A special one grows where its rules hold, on bare ground. The tab only has the globe and the inspector,
+  has no locks and no *Randomise*, and saves the biome alone. New ones are made with *Biome Preset* under *World*.
 - A click adds a preset with its own climate or rules. Dropped on the globe, the flat map or the chart, it gets the climate of
   that place. A special one that is dropped where its rules already hold, such as *Sea floor* on the sea, keeps them.
 - A preset is **copied** into the planet. Changing the preset later does not change finished planets (question 2 below).
@@ -414,10 +416,10 @@ turned into a sparse picture later, as a new kind of stroke.
 | Registration | For | |
 | --- | --- | --- |
 | `PluginEditorProvider` | The `.planet` file type and its tab. The file type also puts *Planet* under *World* where new files are made, and has the cook handler, so no `CreateEntry` is needed | Built |
-| `ThumbnailRendererRegistration` | Pictures of planets, 256 × 256, drawn by the CPU | Built |
+| `ThumbnailRendererRegistration` | Pictures of planets and presets, 256 × 256, drawn by the CPU | Built |
 | `AssetChangeKind`, `AssetChangedRegistration` | A saved file reaches every open level that shows it | Built |
 | `SceneSubsystemRegistration` | `PlanetVersions` tells a level about each new version, saved or not, so that all its views draw again | Built |
-| `PluginEditorProvider` | `.biome` files | Not built |
+| `PluginEditorProvider` | The `.biome` file type, which opens in the same editor | Built |
 | Assistant tools | `planet_list_biomes`, `planet_edit_biome`, `planet_probe` and so on, from the field table | Not built |
 
 The globe uses the light and the atmosphere of other plugins by class name, so `pulsar.lights.classes` and
@@ -548,6 +550,12 @@ stay small at any size of planet, and the horizon stays level. The rules are in 
 - *Ground*, *Orbit* and *Go there* fly in a curve that takes 0.6 to 1.8 s. With the editor's setting for less motion they
   jump.
 
+**The air of small planets is lower.** The sky plugin's air is 100 km high on every planet, 200 km for *Dense*. A planet of less
+than about 46 km in radius was therefore seen from inside its own air. On the globe the air now reaches at most half the
+planet's radius. Each of its layers holds as much air as before, so the planet looks like a larger one of the same kind. Large
+planets, from 200 km in radius with *Earthlike* air, are not changed. This is only so on the globe: a level has the sky that is
+set there.
+
 Nothing in the scene moves by itself, so the renderer only draws when the editor has changed something.
 
 ### What a change costs
@@ -663,7 +671,7 @@ Not built:
 | Painting | Phase 5 |
 | A saved arrangement of the panels, and a recovery copy of unsaved work | Question 5 |
 | Walking on the ground | Terrain's phase 3 |
-| Opening `.biome` files, and the check of where a planet is used | Nothing |
+| The check of where a planet is used | Nothing |
 
 The globe has room for 1,024 tiles, about 110 MB, as every view of a level has. That is twice the budget of the preview.
 

@@ -45,4 +45,4 @@ mod toolbar;
 pub mod tools;
 
 pub use panel::PlanetEditor;
-pub use provider::{PROVIDER_ID, PlanetEditorProvider};
+pub use provider::{EXTENSIONS, PROVIDER_ID, PlanetEditorProvider};

@@ -1,6 +1,7 @@
 # terrain plugin, editor UI - zh-CN
 
 Terrain.Tab.Name: "行星"
+Terrain.Tab.Preset: "生物群系预设"
 Terrain.Tab.Loading: "正在打开..."
 Terrain.Tab.Editor: "行星编辑器"
 

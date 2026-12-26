@@ -18,6 +18,7 @@ use rust_i18n::t;
 use terrain_design::edits;
 use terrain_design::look::{self, View};
 use terrain_design::map::{self, Map};
+use terrain_design::presets as design_presets;
 use terrain_design::probe::{Probe, probe};
 use terrain_design::shares::Shares;
 use terrain_design::starts;
@@ -53,7 +54,7 @@ pub(crate) struct Whole {
     pub(crate) shares: Shares,
 }
 
-/// An open `.planet` file.
+/// An open `.planet` file, or a `.biome` file on a planet made for it.
 pub struct PlanetEditor {
     pub(crate) document: Entity<Document>,
     pub(crate) globe: Entity<Globe>,
@@ -182,6 +183,12 @@ impl PlanetEditor {
         self.document.update(cx, |document, cx| document.redo(cx));
     }
 
+    /// Whether the file is a preset. The tab then shows its one biome, which stays
+    /// selected.
+    pub(crate) fn is_preset(&self, cx: &App) -> bool {
+        self.document.read(cx).is_preset()
+    }
+
     /// The planet as it is shown, once its file is read.
     pub(crate) fn recipe(&self) -> Option<&Arc<Recipe>> {
         self.land.as_ref().map(|land| &land.recipe)
@@ -222,7 +229,7 @@ impl PlanetEditor {
             return;
         }
         self.revision = Some(document.revision());
-        let recipe = document.recipe().clone();
+        let (recipe, is_preset) = (document.recipe().clone(), document.is_preset());
         // It is also new again after undoing the choice.
         self.starting |= starts::is_new(&recipe);
         if self.starting {
@@ -243,6 +250,9 @@ impl PlanetEditor {
                 // One that was just added and selected was not there before.
                 now.is_some() && id(&before, *slot).is_none_or(|was| Some(was) == now)
             });
+        }
+        if is_preset {
+            self.chosen = design_presets::on_planet(&recipe).map(|biome| biome.slot);
         }
         self.probe = self
             .probe
@@ -379,7 +389,7 @@ impl PlanetEditor {
 
     /// Selects a biome, by its slot, in every panel.
     pub(crate) fn choose(&mut self, slot: Option<u8>, cx: &mut Context<Self>) {
-        if self.chosen != slot {
+        if self.chosen != slot && !self.is_preset(cx) {
             // What is typed belongs to what was selected.
             self.finish_typing(cx);
             self.chosen = slot;

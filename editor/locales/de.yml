@@ -1,6 +1,7 @@
 # terrain plugin, editor UI - de
 
 Terrain.Tab.Name: "Planet"
+Terrain.Tab.Preset: "Biom-Vorlage"
 Terrain.Tab.Loading: "Wird geöffnet..."
 Terrain.Tab.Editor: "Planeteneditor"
 
