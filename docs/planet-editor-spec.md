@@ -15,9 +15,9 @@ dot and the biome moves on the globe, on the map and on the ground at once.
 **Mockups:** [planet-editor-mockups.html](planet-editor-mockups.html). Open it in a browser. The chart, globe, brushes and
 randomiser respond, using a simplified version of the biome rules below.
 
-Phase 1 (the file, its ground and drawing it) is built. Phase 2 (the tab, to look at a planet and choose a starting point)
-is being built, and most of its code is there; see [Phases](#phases). Nothing in the tab changes a biome yet. Unless a number
-is called measured, it is an estimate or a target.
+Phases 1 to 3 are built: the file and its ground, the tab that shows a planet, and the chart, inspector, presets and checks
+that change it. No designer has tried them yet; see [Phases](#phases). Unless a number is called measured, it is an estimate
+or a target.
 
 **Main decisions**
 
@@ -88,9 +88,8 @@ introduction. Two of the three must make it.
 The panels sit in the engine's dock, as Orrery's do: they can be moved, closed and reset. Selecting a biome in any place
 selects it in all of them. In the view *Biomes* the globe and the map then dim everything else.
 
-**Built so far:** the biome list, the globe and the flat map, and above them *Save*, *Undo*, *Redo*, *Orbit*, *Ground*, the
-view, the sun with its time of day, and *Reset panels*. The biome list has no search and no + yet. The arrangement of the
-panels is not saved.
+**Built so far:** every panel above, with *Problems* as a tab beside the flat map, and above them *Save*, *Undo*, *Redo*,
+*Orbit*, *Ground*, the view, the sun with its time of day, and *Reset panels*. The arrangement of the panels is not saved.
 
 ### Start
 
@@ -134,14 +133,19 @@ full.
 - Double-click an empty place to add a biome. Delete removes one, and its neighbours close the gap.
 - **The haze of small points shows the climates this planet really has.** A biome where there are none never appears.
   This is the most common mistake with such charts, so it is shown before it is made.
-- Moving the pointer over the globe moves a cross on the chart, and the other way round.
+- Moving the pointer over the globe or the flat map moves a cross on the chart. Pointing at the chart says which biome
+  grows in that climate, and marks nothing on the globe: one climate can be in many places.
+
+The chart goes from -50 to 50 °C. For a hotter or colder planet it is wider, so that all its climates and dots are on it. It
+keeps its scale while a dot is dragged.
 
 Special biomes are not on the chart. They are in their own list, in order, with the topmost winning.
 
 ### Flat map
 
 The whole planet at once, for judging shares and for painting across the far side. A click asks about a place, as on the
-globe, and a double-click flies the globe there. Drops and brushes will work as on the globe. It is drawn by the CPU from the
+globe, and a double-click flies the globe there. Presets can be dropped on it as on the globe, and brushes will work there
+too. It is drawn by the CPU from the
 same rules, so it also works while the globe is still starting. Another view only paints it again.
 
 ### Painting
@@ -174,7 +178,10 @@ It shows the selected biome, or the planet when nothing is selected.
 | Look of the land (one continent, several, islands), sea level, relief | Name, colour on the map, share of the land |
 | Warm or cold, wet or dry, bands | Temperature, moisture, reach |
 | Air and gravity | Ground shape: kind, height, size |
-| Seed, size to design at, generator | Ground layers, plants, mountains kept |
+| Seed, size to design at | Ground layers, plants (not built), mountains kept |
+
+A number is typed, or changed by dragging its name to the left or right, ten times finer with Shift. *Advanced* holds what is
+seldom needed. A biome changes between *By climate* and *By its own rules* here.
 
 As in Orrery it is one table (`fields/`). A new value is one new row with its text in `en.yml`. The assistant tools read
 the same table.
@@ -190,7 +197,8 @@ the same table.
 | Esc | Selects no biome | Built |
 | Ctrl+S | Save | Built |
 | Undo and redo | The editor's own commands and keys | Built |
-| R, B, Ctrl+D | Randomise, paint, duplicate a biome | Later, with what they do |
+| Delete, Ctrl+D | Removes the selected biome, duplicates it | Built |
+| R, B | Randomise, paint | Later, with what they do |
 
 All can be changed in the editor's keyboard shortcuts. The single keys do nothing while text is typed.
 
@@ -364,7 +372,10 @@ turned into a sparse picture later, as a new kind of stroke.
 - **Planets:** the starting points are ordinary `.planet` files in `design/starts/`, as in Orrery's `starts/`. Only
   *Temperate* is in `world/starts/`, because the tests of the ground use it too. *Empty* is made by code.
 - **Biomes:** built-in ones are data in `presets/built_in.json`. A project's own are `.biome` files in
-  `assets/biome_presets/`.
+  `assets/biome_presets/`, made with *Save as preset*, which never writes over another one. The content browser does not know
+  this file type yet.
+- A click adds a preset with its own climate or rules. Dropped on the globe, the flat map or the chart, it gets the climate of
+  that place. A special one that is dropped where its rules already hold, such as *Sea floor* on the sea, keeps them.
 - A preset is **copied** into the planet. Changing the preset later does not change finished planets (question 2 below).
 
 ## How it plugs in
@@ -375,7 +386,7 @@ turned into a sparse picture later, as a new kind of stroke.
 | --- | --- | --- | --- |
 | `terrain_world` (exists) | `world/` | `Recipe`, reading and writing the file, steps 1 to 5 | `orrery_core` |
 | `terrain_component` (exists) | `component/` | The recipe library with unsaved versions, the ground query, `PlacedPlanet` for the globe | `orrery_component` |
-| `terrain_design` (exists) | `design/` | The camera, views, flat map, shares, probe, small pictures and starting points. Later edits, brushes, fields, checks, presets and randomise. No engine, no UI | `orrery_design` |
+| `terrain_design` (exists) | `design/` | The camera, views, flat map, shares, probe, small pictures and starting points. Edits, the climate chart, fields, checks and presets. Later brushes and randomise. No engine, no UI | `orrery_design` |
 | `terrain_editor` (exists) | `editor/` | The tab, the open file with its undo steps, the file type, thumbnails | `orrery_editor` |
 | `terrain_plugin` (exists) | `.` | Registers them, the last two behind its `editor` feature | `orrery_plugin` |
 
@@ -467,12 +478,16 @@ Each has a fixed key, a sentence, and a fix where one is possible.
 | Check | Level | Fix |
 | --- | --- | --- |
 | A biome never appears, or covers under 0.5% | Info | Move its dot to the nearest climate the planet has |
-| A material or preset file is missing | Error | Use the colour |
+| A material file is missing | Error | Use the colour |
 | Made with a generator this engine does not have | Error | |
 | A biome's ground is so high that its border is a wall | Warning | Lower it, or widen the blend |
 | Relief is more than 5% of the radius | Warning | Lower the relief |
 | Too many strokes over one place | Warning | Remove covered strokes |
 | Used at a very different radius, or painted and used with another seed | Warning | |
+
+They run in a task once the flat map is ready, and never while something is dragged. The title of the panel says how many there
+are. None of the starting planets has any. The last check is built, but the tab does not run it yet: nothing tells the tab
+where levels and Orrery use a planet.
 
 Shares are counted on the flat map, always at 512 × 256 cells and by the true area of each cell, so everyone gets the same
 numbers and they agree with the picture. Each cell counts for its strongest biome. A test compares them with 221,184 places
@@ -510,9 +525,9 @@ Nothing in the scene moves by itself, so the renderer only draws when the editor
 | Dot, climate, special rule, ground shape | All visible tiles, from step 3 |
 | Land, sea, seed, radius | All visible tiles, from step 1 |
 
-While something is dragged, the globe builds a coarser cut of about 60 tiles. On release it builds the full one. A new
-change drops builds that have not started, so the newest always wins. The coarser cut is not built: nothing in the tab drags
-the climate yet. The flat map does stop working on a planet as soon as there is a newer one.
+While something is dragged, the globe builds a coarser cut with less than half as many tiles, and the flat map has half its
+size. On release both are built in full. The globe finishes the cut it has begun before it takes the newest planet: were it to
+start again with every move, a long drag would show nothing until it ends. What lies between is left out.
 
 ### Budgets
 
@@ -585,7 +600,7 @@ ground. Walking on it needs terrain's phase 3.
 | **5. Paint** | Brushes, stroke list, simplifying strokes | A 10-minute painted planet looks the same after reopening and in a packaged game. 1,000 strokes stay within the brush budget |
 | **6. Depth** | Materials in layers, plants by biome, assistant tools | One planet with materials and plants keeps its frame time within the budget the terrain plugin sets by then |
 
-Phase 3 is the first one worth giving to designers.
+Phase 3 is the first one worth giving to designers. Its 5-minute test needs three of them, and has not been done.
 
 **Phase 1 so far.** A flight over `temperate.planet` at a radius of 1,200 km, from 3,000 km down to 2 m, straight down and
 across, over a meadow and a mountain top, found no holes. Straight down from 200 m and 2 m, the drawn ground was within 4 mm
@@ -610,11 +625,10 @@ Not built:
 
 | What | Waits for |
 | --- | --- |
-| Dropping presets, the climate chart, the inspector, search in the biome list | Phase 3 |
 | Painting | Phase 5 |
 | A saved arrangement of the panels, and a recovery copy of unsaved work | Question 5 |
 | Walking on the ground | Terrain's phase 3 |
-| The coarser cut while dragging | Something that drags the climate, in phase 3 |
+| Opening `.biome` files, and the check of where a planet is used | Nothing |
 
 The globe has room for 1,024 tiles, about 110 MB, as every view of a level has. That is twice the budget of the preview.
 
@@ -634,6 +648,30 @@ second another view showed the old ground in the new view's colours.
 
 Not measured: another starting point until it is complete, the editor's drawing thread while a planet is dragged, and the flat
 map alone on a quiet computer. More numbers are under [Budgets](#budgets).
+
+**Phase 3 so far.** The climate chart, the inspector, the biome list with search and +, 24 built-in presets, a project's own
+presets, nine checks, six of them with a fix, and the problem list. Everything that changes a planet is one step to undo,
+however long a drag is.
+
+It was tried in the editor on 2026-12-26 on the same busy computer, with simulated clicks. After each step the saved file was
+read. Dragging a dot, a number's name and a preset, picking a colour, putting special biomes in another order,
+adding with a double-click, Alt-drop, typing past a limit, duplicating,
+removing, a fix, search and *Save as preset* did what this page says. Undoing brought back exactly the file from before. Four
+faults were found and fixed: a hot planet had half its climates beyond the chart's side, a quick drag of a number could be lost,
+a biome that was just added could be out of sight in the list, and the haze hid the colours below it.
+
+| What | Measured | Target |
+| --- | --- | --- |
+| Globe while a dot is dragged, from orbit | A new picture every 0.15 s, at worst 0.32 s | 0.1 s |
+| Full detail after release, from orbit | 0.46 s | 0.5 s |
+| Full detail after release, on the ground | 1% of the picture still changes, for 2.2 s | 1 s |
+| Flat map in full after release | 0.1 s | none |
+| The chart's colours, and its haze, in a task | 2 to 3 ms each | none |
+
+The first number counts pictures that were taken of the window every 0.08 s, so the globe can be faster than that. The targets
+for dragging and for the ground have not been met on a computer whose cores were all busy, and need a quiet one.
+
+Not tried by hand: a project's presets on another planet of it, and a planet with many strokes.
 
 ### Risks
 

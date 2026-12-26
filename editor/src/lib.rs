@@ -7,7 +7,9 @@
 //! - `toolbar`, `actions`, `layout`: its buttons, commands and panels.
 //! - `globe`, `scene`: the globe, drawn by the engine's renderer.
 //! - `cards`: the probe's answer and the legend on the globe.
-//! - `flat_map`, `biomes`: the panels beside the globe.
+//! - `flat_map`, `biomes`, `chart`, `inspector`, `presets`, `problems`: the panels
+//!   round the globe.
+//! - `editing`: how those panels change the planet.
 //! - `document`: the open file, its steps to undo, and saving it.
 //! - `disk`: reading and writing that file.
 //! - `notices`: the bars that say what is unusual about it.
@@ -20,13 +22,18 @@ rust_i18n::i18n!("locales", fallback = "en");
 mod actions;
 mod biomes;
 mod cards;
+mod chart;
 mod disk;
 mod document;
+mod editing;
 mod flat_map;
 mod globe;
+mod inspector;
 mod layout;
 mod notices;
 mod panel;
+mod presets;
+mod problems;
 pub mod provider;
 mod scene;
 mod start;

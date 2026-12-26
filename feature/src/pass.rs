@@ -14,8 +14,8 @@ use helio_frame_api::gbuffer::{self, GBufferTargets};
 use helio_frame_api::{FrameNode, Phase};
 use terrain_api::{PLANETS, Planet};
 use terrain_world::{
-    Globe, Ground, LAYERS, Recipe, SLOTS as BIOMES, Selection, TileId, Tiles, VERTICES, View,
-    indices, select,
+    COARSE_SPLIT, Globe, Ground, LAYERS, Recipe, SLOTS as BIOMES, SPLIT, Selection, TileId, Tiles,
+    VERTICES, View, indices, select,
 };
 
 use crate::cache::{Cache, Key, SLOT_BYTES, SLOTS, Wanted};
@@ -149,6 +149,8 @@ struct Shown {
     centre: DVec3,
     turn: DQuat,
     look: Look,
+    /// The look that is being built, while `look` stays.
+    next: Option<Look>,
 }
 
 /// A ground with the recipe that colours it. The two only make sense together:
@@ -160,11 +162,23 @@ struct Look {
 }
 
 impl Look {
+    fn is_same_ground(&self, other: &Self) -> bool {
+        self.ground.fingerprint() == other.ground.fingerprint()
+    }
+
+    /// What to build now, when this is the newest look and `next` was being built.
+    /// What was begun is finished first: a planet that is dragged changes sooner
+    /// than its tiles are there, and would else stay as it was until it is let go.
+    fn or_begun(self, next: Option<Self>) -> Self {
+        next.filter(|next| !next.is_same_ground(&self))
+            .unwrap_or(self)
+    }
+
     /// The look before this one, if that is the one to draw. It stays until
     /// every tile in view of a new ground is there; new colours of the same
     /// ground show at once.
     fn held<'a>(&self, was: Option<&'a Self>, waiting: bool) -> Option<&'a Self> {
-        was.filter(|was| waiting && was.ground.fingerprint() != self.ground.fingerprint())
+        was.filter(|was| waiting && !was.is_same_ground(self))
     }
 }
 
@@ -181,6 +195,8 @@ pub struct TerrainPass {
     cache: Cache,
     /// Each planet, last frame.
     before: HashMap<u64, Shown>,
+    /// Whether a planet was drawn that is not the newest.
+    behind: bool,
     selection: Selection,
     drawn: u32,
     stats: SharedStats,
@@ -265,6 +281,7 @@ impl TerrainPass {
             looks: Vec::new(),
             cache: Cache::new(),
             before: HashMap::new(),
+            behind: false,
             selection: Selection::default(),
             drawn: 0,
             stats: Arc::default(),
@@ -361,7 +378,7 @@ impl RenderPass for TerrainPass {
 
     fn needs_frame(&self) -> bool {
         // Without room for them, tiles would be built for ever.
-        self.cache.building() > 0 && !self.cache.full
+        self.behind || (self.cache.building() > 0 && !self.cache.full)
     }
 
     fn prepare(&mut self, ctx: &PrepareContext) -> HelioResult<()> {
@@ -372,6 +389,7 @@ impl RenderPass for TerrainPass {
             (self.buffers, self.group) = (None, None);
             self.cache = Cache::new();
             self.before.clear();
+            self.behind = false;
             self.looks.clear();
             return Ok(());
         };
@@ -393,6 +411,7 @@ impl RenderPass for TerrainPass {
         let mut wanted: Vec<Wanted> = Vec::new();
         let mut before = HashMap::with_capacity(planets.len());
         let mut looks = Vec::with_capacity(planets.len());
+        self.behind = false;
         for (index, planet) in planets.iter().enumerate() {
             let turn = planet.rotation;
             let back = turn.inverse();
@@ -407,26 +426,35 @@ impl RenderPass for TerrainPass {
                     }
                     ((back * normal) / length).extend((plane.w + normal.dot(place)) / length)
                 }),
+                split: if planet.coarse { COARSE_SPLIT } else { SPLIT },
             };
-            let was = self.before.remove(&planet.id);
-            select_tiles(&mut self.cache, &planet.ground, &view, &mut self.selection);
-            wanted.extend(self.selection.wanted.iter().map(|&(tile, need)| Wanted {
+            let mut was = self.before.remove(&planet.id);
+            let newest = Look {
                 ground: planet.ground.clone(),
+                recipe: planet.recipe.clone(),
+            };
+            // Unless the newest is the one that is shown: a change was undone.
+            let begun = was.as_mut().and_then(|was| {
+                let begun = was.next.take();
+                begun.filter(|_| !was.look.is_same_ground(&newest))
+            });
+            let mut look = newest.clone().or_begun(begun);
+            select_tiles(&mut self.cache, &look.ground, &view, &mut self.selection);
+            wanted.extend(self.selection.wanted.iter().map(|&(tile, need)| Wanted {
+                ground: look.ground.clone(),
                 tile,
                 need,
             }));
             // A changed planet keeps its old ground until all of the new one
             // that is in view is there, and then changes in one frame. Without
             // room for both, it changes at once.
-            let mut look = Look {
-                ground: planet.ground.clone(),
-                recipe: planet.recipe.clone(),
-            };
+            let mut next = None;
             let waiting = !self.selection.wanted.is_empty() && !self.cache.full;
             if let Some(was) = look.held(was.as_ref().map(|was| &was.look), waiting) {
                 select_tiles(&mut self.cache, &was.ground, &view, &mut self.selection);
-                look = was.clone();
+                next = Some(std::mem::replace(&mut look, was.clone()));
             }
+            self.behind |= !look.is_same_ground(&newest);
             looks.push(look.recipe.clone());
             let ground = look.ground.fingerprint();
             let (was_centre, was_turn) = was
@@ -439,6 +467,7 @@ impl RenderPass for TerrainPass {
                     centre: planet.centre,
                     turn,
                     look,
+                    next,
                 },
             );
             for &tile in &self.selection.draw {
@@ -642,6 +671,16 @@ mod tests {
         assert_eq!(held(&other, false), None, "its tiles are there");
         assert_eq!(held(&recoloured, true), None, "the ground is the same");
         assert!(other.held(None, true).is_none(), "nothing was drawn before");
+        // While `other` is being built, a newer one waits for it. Its own colours
+        // may change meanwhile.
+        let built = |newest: &Look| newest.clone().or_begun(Some(other.clone()));
+        assert!(built(&was).is_same_ground(&other));
+        let repainted = Look {
+            recipe: was.recipe.clone(),
+            ..other.clone()
+        };
+        assert!(Arc::ptr_eq(&built(&repainted).recipe, &was.recipe));
+        assert!(was.clone().or_begun(None).is_same_ground(&was));
     }
 
     /// The rows are written as they lie in memory.

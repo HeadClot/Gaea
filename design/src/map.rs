@@ -13,6 +13,7 @@ use glam::DVec3;
 use rayon::prelude::*;
 use terrain_world::{Color, Ground, NAMED, Paint, Patch, SLOTS, Shows, strongest};
 
+use crate::chart::Climate;
 use crate::look::{View, paint_color};
 
 /// Cells across and down. Shares are counted on a map of this size, so that
@@ -24,6 +25,7 @@ const BLOCK: usize = 16;
 
 /// The scales of the views, in the order a cell keeps its places on them.
 const SCALES: [Shows; 3] = [Shows::Temperature, Shows::Moisture, Shows::Height];
+const MOISTURE: usize = 1;
 const HEIGHT: usize = 2;
 
 /// Metres up for each radian along the ground that look like a slope of 45
@@ -57,6 +59,8 @@ struct Cell {
     painted: Named,
     /// Its place on each of the [`SCALES`], in 65535ths.
     scales: [u16; SCALES.len()],
+    /// Its temperature in tenths of a degree, also beyond the scale of the view.
+    warmth: i16,
     /// How light its slope is, in parts of [`LEVEL`].
     shade: u8,
 }
@@ -187,6 +191,19 @@ impl Map {
         })
     }
 
+    /// The area of every cell as in [`Self::areas`], its climate, and whether it
+    /// is above the sea.
+    pub(crate) fn climates(&self) -> impl Iterator<Item = (f64, Climate, bool)> {
+        let cells = self.cells.iter().zip(self.areas());
+        cells.map(|(cell, (area, _, land))| {
+            let climate = Climate {
+                temperature_c: f64::from(cell.warmth) / 10.0,
+                moisture: f64::from(cell.scales[MOISTURE]) / f64::from(u16::MAX) * 100.0,
+            };
+            (area, climate, land)
+        })
+    }
+
     /// Cells are narrower toward the poles.
     fn area(&self, row: usize) -> f64 {
         middle_latitude(self.size, row).cos()
@@ -250,6 +267,7 @@ fn cell(ground: &Ground, patch: &Patch, up: DVec3, spacing: f64) -> (Cell, f64) 
         biomes: strongest(&sample.biomes),
         painted: strongest(&painted),
         scales: SCALES.map(|scale| (on(scale) * f64::from(u16::MAX)).round() as u16),
+        warmth: (sample.temperature_c * 10.0).round() as i16,
         shade: LEVEL as u8,
     };
     (cell, sample.height_m)

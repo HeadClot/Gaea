@@ -10,13 +10,12 @@ Its plugin id is `pulsar.terrain`.
 
 Gaea draws a planet from a `.planet` file: continents, mountains, a climate, and biomes that grow where the climate suits
 them. The planet can have any radius, is placed and turned by its object, and gets its detail where the camera is.
-Without a file it is a smooth ball. A `.planet` file opens in a tab of the Pulsar editor, where you can look at
-the planet from all sides.
+Without a file it is a smooth ball. A `.planet` file opens in a tab of the Pulsar editor, where you can shape the planet and
+look at it from all sides.
 
 It does not have these yet:
 
-- Changing a planet's rules in the editor: its climate chart, biomes and brush strokes. `.planet` files are JSON, so for
-  now you change those by hand
+- Painting with brushes in the editor, and random planets with parts of them locked
 - Blending between levels of detail
 - Collision
 - Shadows cast by the ground
@@ -24,10 +23,10 @@ It does not have these yet:
 
 ## The planet editor
 
-Open a `.planet` file and it shows in a tab of the Pulsar editor, with a globe drawn by the same renderer as in the game, a
-flat map, and the biomes with how much of the planet each one covers.
+Open a `.planet` file and it shows in a tab of the Pulsar editor: a globe drawn by the same renderer as in the game, a flat
+map, the biomes with how much of the planet each one covers, and a chart that says where they grow.
 
-![The planet editor with an Earth-like planet: the biome list, the globe and the flat map](docs/images/editor/planet-editor.png)
+![The planet editor with an Earth-like planet: biomes and presets, the globe, the climate chart, the flat map and the inspector](docs/images/editor/planet-editor.png)
 
 **Start from a planet.** A new file offers six planets, a random one and an empty one. Try as many as you like: each click can be
 undone.
@@ -37,6 +36,25 @@ undone.
 | Volcanic | Desert |
 | --- | --- |
 | ![The volcanic starting planet](docs/images/editor/volcanic.png) | ![The desert starting planet](docs/images/editor/desert.png) |
+
+**Move a biome by its climate.** Every biome is a dot on a chart of temperature and moisture. Drag the dot, and the biome moves
+on the globe and the map. The white haze shows which climates the planet has. Double-click an empty place to add a biome.
+
+![The savanna is dragged to a cooler, wetter climate and the planet follows](docs/images/editor/drag-biome.gif)
+
+**Start from a preset.** Drop one of 24 biomes on the planet, and it grows wherever the climate is like that. Hold Alt, and it is
+painted only there. Your own biomes can be saved as presets for the other planets of a project.
+
+![A swamp is dropped on the globe, then a moor is painted in one place](docs/images/editor/presets.gif)
+
+**Change the numbers.** Type them, or drag their names. Here a planet gets an ice age, and then its sea rises.
+
+![The equator gets colder until ice spreads, then the sea level rises](docs/images/editor/inspector.gif)
+
+**Find mistakes.** The editor says in plain words what is wrong, such as a biome that grows nowhere, and often fixes it with a
+click.
+
+![A desert is moved to a climate the planet does not have; the problem list says so and fixes it](docs/images/editor/problems.gif)
 
 **Fly from orbit to the ground.** Drag to turn the planet, scroll to come closer, and double-click to land.
 
@@ -52,7 +70,7 @@ undone.
 
 **Go there.** Each biome in the list has a button that flies to a place where it grows.
 
-![Flying to a rainforest and then to high peaks](docs/images/editor/go-there.gif)
+![Flying to a rainforest and then to the ice](docs/images/editor/go-there.gif)
 
 **Move the sun.** A slider sets the time of day.
 
@@ -62,15 +80,9 @@ Undo, redo and save work as in the other editors, and open levels show your chan
 
 These are planned, and not there yet:
 
-- moving biomes on a climate chart
-- an inspector for a biome's values
-- presets
-- checks that point out mistakes
-- painting
-
-![A biome is moved on the climate chart and the planet follows](docs/images/planet-editor/drag-biome.gif)
-
-This last picture shows the planned climate chart and comes from a clickable mockup, not from the editor.
+- painting with brushes
+- random planets, with what you like about this one locked
+- choosing plants and layered materials for each biome
 
 - [Spec](docs/planet-editor-spec.md)
 - [Mockup](docs/planet-editor-mockups.html): download it and open it in a browser to try it

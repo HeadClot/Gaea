@@ -30,7 +30,7 @@ use ui_common::in_task::InTask as _;
 use crate::document::{Document, State};
 use crate::globe::{Globe, GlobeEvent};
 use crate::start::Cards;
-use crate::{actions, flat_map, notices};
+use crate::{actions, biomes, chart, flat_map, inspector, notices, presets, problems};
 
 /// The time of the day at first: hills have a bright and a dark side.
 const MORNING: f32 = 9.5;
@@ -43,11 +43,11 @@ struct Land {
 }
 
 /// The flat map, and what follows from it.
-struct Whole {
+pub(crate) struct Whole {
     /// The planet it is of.
-    recipe: Arc<Recipe>,
-    map: Map,
-    shares: Shares,
+    pub(crate) recipe: Arc<Recipe>,
+    pub(crate) map: Map,
+    pub(crate) shares: Shares,
 }
 
 /// An open `.planet` file.
@@ -74,6 +74,13 @@ pub struct PlanetEditor {
     /// The planet is still being chosen on the start page.
     pub(crate) starting: bool,
     pub(crate) cards: Cards,
+    /// Something is held and changes the planet: see [`Self::drag_edit`].
+    pub(crate) dragging: bool,
+    pub(crate) chart: chart::ChartState,
+    pub(crate) inspector: inspector::InspectorState,
+    pub(crate) biome_list: biomes::ListState,
+    pub(crate) presets: presets::PresetsState,
+    pub(crate) problems: problems::ProblemsState,
     pub(crate) workspace: Option<Entity<Workspace>>,
     focus: FocusHandle,
     this: WeakEntity<Self>,
@@ -98,20 +105,27 @@ impl PlanetEditor {
                 .step(0.25)
                 .default_value(MORNING)
         });
-        let events = [
-            cx.observe(&document, |this, _, cx| this.follow(cx)),
-            cx.subscribe(&globe, |this, _, event: &GlobeEvent, cx| {
-                let GlobeEvent::Picked(place) = event;
-                this.ask(*place, cx);
-            }),
-            cx.subscribe(&hour, |this, _, _: &SliderEvent, cx| this.light(cx)),
-            // The window keeps a picture until it is told.
-            cx.on_release(|this, cx| {
-                for picture in this.cards.take().chain(this.map_picture.take()) {
-                    cx.drop_image(picture, None);
-                }
-            }),
-        ];
+        let events =
+            [
+                cx.observe(&document, |this, _, cx| this.follow(cx)),
+                cx.subscribe_in(&globe, window, |this, _, event: &GlobeEvent, window, cx| {
+                    match event {
+                        GlobeEvent::Picked(place) => this.ask(*place, cx),
+                        GlobeEvent::Pointed(place) => this.point_at(*place, cx),
+                        GlobeEvent::Dropped { preset, up, dab } => {
+                            this.drop_preset(preset, *up, *dab, window, cx);
+                        }
+                    }
+                }),
+                cx.subscribe(&hour, |this, _, _: &SliderEvent, cx| this.light(cx)),
+                // The window keeps a picture until it is told.
+                cx.on_release(|this, cx| {
+                    let shown = this.cards.take().chain(this.map_picture.take());
+                    for picture in shown.chain(this.chart.take()) {
+                        cx.drop_image(picture, None);
+                    }
+                }),
+            ];
         let mut this = Self {
             document,
             globe,
@@ -129,16 +143,24 @@ impl PlanetEditor {
             hour,
             starting: false,
             cards: Cards::default(),
+            dragging: false,
+            chart: Default::default(),
+            inspector: Default::default(),
+            biome_list: Default::default(),
+            presets: Default::default(),
+            problems: Default::default(),
             workspace: None,
             focus: cx.focus_handle(),
             this: cx.weak_entity(),
             _events: events,
         };
         this.light(cx);
+        this.watch_files(cx);
         this
     }
 
     pub(crate) fn save(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.finish_typing(cx);
         self.document
             .update(cx, |document, cx| document.save(window, cx));
     }
@@ -162,6 +184,11 @@ impl PlanetEditor {
 
     pub(crate) fn shares(&self) -> Option<&Shares> {
         self.whole().map(|whole| &whole.shares)
+    }
+
+    /// The map worked out last, which may still be that of the planet before.
+    pub(crate) fn newest_map(&self) -> Option<&Arc<Whole>> {
+        self.whole.as_ref()
     }
 
     /// The map, unless it is still that of the planet before.
@@ -193,6 +220,11 @@ impl PlanetEditor {
             .take()
             .map(|asked| probe(&ground, &recipe, asked.up));
         self.land = Some(Land { recipe, ground });
+        self.refresh(cx);
+    }
+
+    /// Draws the planet again, on the globe and on the map.
+    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.show_globe(cx);
         self.work_out(cx);
     }
@@ -210,12 +242,14 @@ impl PlanetEditor {
             Arc::new(Ground::new(recipe, recipe.design_radius_m, None).showing(shows))
         };
         let colors = look::display(recipe, self.view, self.chosen);
-        self.globe
-            .update(cx, |globe, cx| globe.show(ground, colors, cx));
+        self.globe.update(cx, |globe, cx| {
+            globe.show(ground, colors, self.dragging, cx)
+        });
     }
 
     /// Works out the flat map and the shares. The newest planet wins.
     fn work_out(&mut self, cx: &mut Context<Self>) {
+        self.stop_checking();
         let Some(land) = &self.land else {
             return;
         };
@@ -225,6 +259,13 @@ impl PlanetEditor {
         let stop = Arc::new(AtomicBool::new(false));
         let (recipe, ground) = (land.recipe.clone(), land.ground.clone());
         let stopped = stop.clone();
+        // While the planet is dragged a rough map soon is better than a sharp one
+        // too late.
+        let size = if self.dragging {
+            map::SIZE.map(|cells| cells / 2)
+        } else {
+            map::SIZE
+        };
         let about = TaskDescription::new(
             t!("Terrain.Task.Map").to_string(),
             "terrain.editor",
@@ -233,7 +274,7 @@ impl PlanetEditor {
         let task = cx.in_task(
             about,
             move |_| {
-                let map = Map::new_while(&ground, map::SIZE, &|| !stopped.load(Ordering::Relaxed))?;
+                let map = Map::new_while(&ground, size, &|| !stopped.load(Ordering::Relaxed))?;
                 let shares = Shares::of(&map);
                 Some(Arc::new(Whole {
                     recipe,
@@ -246,6 +287,7 @@ impl PlanetEditor {
                     this.whole = whole;
                     this.mapping = None;
                     this.paint_map(cx);
+                    this.check_planet(cx);
                     cx.notify();
                 }
             },
@@ -290,6 +332,8 @@ impl PlanetEditor {
     /// Selects a biome, by its slot, in every panel.
     pub(crate) fn choose(&mut self, slot: Option<u8>, cx: &mut Context<Self>) {
         if self.chosen != slot {
+            // What is typed belongs to what was selected.
+            self.finish_typing(cx);
             self.chosen = slot;
             if self.view == View::Biomes {
                 self.recolor(cx);

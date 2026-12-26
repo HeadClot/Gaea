@@ -11,6 +11,7 @@ terrain_world = { workspace = true }
 glam = { workspace = true }
 # Rows of the map and lines of a picture, side by side.
 rayon = "1"
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

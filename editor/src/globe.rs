@@ -21,16 +21,19 @@ use glam::DVec3;
 use gpui::{
     AnyElement, App, Bounds, Context, EventEmitter, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
-    Render, ScrollWheelEvent, SharedString, Styled as _, Subscription, SurfaceColorConversion,
-    Task, WgpuSurfaceHandle, Window, canvas, div, px, relative, wgpu_surface, white,
+    Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, SurfaceColorConversion, Task, WgpuSurfaceHandle, Window, canvas, div, px,
+    relative, wgpu_surface, white,
 };
 use rust_i18n::t;
 use terrain_component::Planet;
 use terrain_design::camera::{Camera, Flight, Lens};
-use terrain_world::{Ground, Recipe};
+use terrain_design::presets::dab_radius;
+use terrain_world::{Biome, Ground, Recipe};
 use ui::{ActiveTheme as _, UiAppearance};
 use ui_common::in_task::InTask as _;
 
+use crate::presets::DraggedPreset;
 use crate::scene::{self, Built, Shown, Sky, Stage};
 
 /// How far the pointer goes, in pixels, before a click is a drag.
@@ -44,6 +47,16 @@ const LINE: f32 = 16.0;
 pub enum GlobeEvent {
     /// Somebody clicked a place. `None` is the sky.
     Picked(Option<DVec3>),
+    /// The pointer is over a place and holds nothing, at most once a frame.
+    /// `None` is the sky, or outside the globe.
+    Pointed(Option<DVec3>),
+    /// A preset was dropped on a place. `dab`: only there, painted by a brush of
+    /// this radius in metres.
+    Dropped {
+        preset: Arc<Biome>,
+        up: DVec3,
+        dab: Option<f64>,
+    },
 }
 
 /// What the tab wants to see.
@@ -52,6 +65,7 @@ struct Subject {
     ground: Arc<Ground>,
     /// The planet's own, or the colours of a view.
     recipe: Arc<Recipe>,
+    coarse: bool,
 }
 
 /// A scene being shown. Dropping it ends its renderer.
@@ -164,6 +178,8 @@ pub struct Globe {
     /// The scene does not show the newest state yet.
     stale: bool,
     held: Option<Held>,
+    /// Where the pointer went since the last frame.
+    pointer: Option<Point<Pixels>>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
@@ -206,6 +222,7 @@ impl Globe {
             visible: false,
             stale: false,
             held: None,
+            pointer: None,
             bounds: Rc::default(),
         }
     }
@@ -230,11 +247,22 @@ impl Globe {
     }
 
     /// Shows a planet, in its own colours or in those of a view.
-    pub fn show(&mut self, ground: Arc<Ground>, recipe: Arc<Recipe>, cx: &mut Context<Self>) {
+    /// `coarse` while it is dragged: fewer tiles, which are there sooner.
+    pub fn show(
+        &mut self,
+        ground: Arc<Ground>,
+        recipe: Arc<Recipe>,
+        coarse: bool,
+        cx: &mut Context<Self>,
+    ) {
         let lens = self.lens();
         self.camera
             .get_or_insert_with(|| Camera::whole(&ground, lens));
-        self.subject = Some(Subject { ground, recipe });
+        self.subject = Some(Subject {
+            ground,
+            recipe,
+            coarse,
+        });
         self.changed(cx);
     }
 
@@ -353,6 +381,7 @@ impl Globe {
             rotation: pose.rotation,
             ground: subject.ground.clone(),
             recipe: subject.recipe.clone(),
+            coarse: subject.coarse,
         };
         let sun = match self.hour {
             Some(hour) => pose.rotation * sun_at(camera.above(), hour),
@@ -400,6 +429,21 @@ impl Globe {
         camera.pick(&subject.ground, self.part(at), self.lens())
     }
 
+    /// A preset was dropped where the pointer is. With Alt it is a dab, whose size
+    /// goes with the height it is seen from.
+    fn dropped(&self, preset: &DraggedPreset, window: &Window, cx: &mut Context<Self>) {
+        let place = self.pick(window.mouse_position());
+        let (Some(up), Some(subject), Some(camera)) = (place, &self.subject, self.camera) else {
+            return;
+        };
+        let radius = dab_radius(camera.height(), subject.ground.radius());
+        cx.emit(GlobeEvent::Dropped {
+            preset: preset.0.clone(),
+            up,
+            dab: window.modifiers().alt.then_some(radius),
+        });
+    }
+
     /// Changes the camera by hand, which ends a flight.
     fn steer(&mut self, cx: &mut Context<Self>, with: impl FnOnce(&mut Camera, &Ground, Lens)) {
         let lens = self.lens();
@@ -430,6 +474,17 @@ impl Globe {
             }
             // The button came up outside.
             _ => self.held = None,
+        }
+    }
+
+    /// Tells which place is under the pointer, with the next frame.
+    fn point(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.held.is_none() && self.pointer.replace(at).is_none() {
+            cx.on_next_frame(window, |this, _, cx| {
+                if let Some(at) = this.pointer.take() {
+                    cx.emit(GlobeEvent::Pointed(this.pick(at)));
+                }
+            });
         }
     }
 
@@ -537,7 +592,19 @@ impl Render for Globe {
                 MouseButton::Right,
                 cx.listener(|this, _, _, _| this.held = None),
             )
-            .on_mouse_move(cx.listener(|this, event, _, cx| this.moved(event, cx)))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                this.moved(event, cx);
+                this.point(event.position, window, cx);
+            }))
+            .on_hover(cx.listener(|this, inside: &bool, _, cx| {
+                if !inside {
+                    this.pointer = None;
+                    cx.emit(GlobeEvent::Pointed(None));
+                }
+            }))
+            .on_drop(cx.listener(|this, preset: &DraggedPreset, window, cx| {
+                this.dropped(preset, window, cx);
+            }))
             .on_scroll_wheel(cx.listener(|this, event, _, cx| {
                 this.wheel(event, cx);
                 cx.stop_propagation();

@@ -425,6 +425,27 @@ impl Ground {
         all.into_iter().map(|(_, slot)| slot as u8).collect()
     }
 
+    /// How much of each biome the climate chart gives to a climate, by slot.
+    /// Special biomes and painted ones lie over it.
+    pub fn climate_shares(&self, temperature_c: f64, moisture: f64) -> [f64; SLOTS] {
+        let mut out = [0.0; SLOTS];
+        let at = [temperature_c / CHART_STEP, moisture / CHART_STEP];
+        let score = |dot: &Dot| dot.score(at);
+        let lowest = self.dots.iter().map(score).fold(f64::MAX, f64::min);
+        let mut total = 0.0;
+        for dot in &self.dots {
+            let near = 1.0 - (score(dot) - lowest) / self.blend;
+            if near > 0.0 {
+                out[dot.slot] = near * near;
+                total += near * near;
+            }
+        }
+        if total > 0.0 {
+            out.iter_mut().for_each(|share| *share /= total);
+        }
+        out
+    }
+
     /// Heights that no ground is below or above.
     pub fn range(&self) -> [f64; 2] {
         self.range
@@ -749,21 +770,7 @@ impl Patch<'_> {
 
     fn biomes(&self, up: DVec3, altitude: f64, temperature: f64, moisture: f64) -> [f64; SLOTS] {
         let ground = self.ground;
-        let mut out = [0.0; SLOTS];
-        let at = [temperature / CHART_STEP, moisture / CHART_STEP];
-        let score = |dot: &Dot| dot.score(at);
-        let lowest = ground.dots.iter().map(score).fold(f64::MAX, f64::min);
-        let mut total = 0.0;
-        for dot in &ground.dots {
-            let near = 1.0 - (score(dot) - lowest) / ground.blend;
-            if near > 0.0 {
-                out[dot.slot] = near * near;
-                total += near * near;
-            }
-        }
-        if total > 0.0 {
-            out.iter_mut().for_each(|share| *share /= total);
-        }
+        let mut out = ground.climate_shares(temperature, moisture);
 
         let mut cover = |slot: usize, by: f64| {
             if by > 0.0 {

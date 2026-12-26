@@ -1,9 +1,14 @@
 //! What a planet editor does, without a window, a renderer or an engine.
 //!
 //! - [`camera`]: where the globe is seen from, from far away to eye height.
+//! - [`chart`]: the climate chart.
+//! - [`checks`]: what may be a mistake in a planet, and how to put it right.
+//! - [`edits`]: adding, copying, sorting and removing biomes.
+//! - [`fields`]: every value of the inspector, as one table.
 //! - [`look`]: the views, their colours and legends.
 //! - [`map`]: the whole planet on one flat picture.
 //! - [`picture`]: a small picture of a planet.
+//! - [`presets`]: biomes to add to a planet.
 //! - [`probe`]: why a place is what it is.
 //! - [`shares`]: how much of the planet each biome covers.
 //! - [`starts`]: the planets a new file can begin from.
@@ -13,9 +18,14 @@
 //! north along +Y.
 
 pub mod camera;
+pub mod chart;
+pub mod checks;
+pub mod edits;
+pub mod fields;
 pub mod look;
 pub mod map;
 pub mod picture;
+pub mod presets;
 pub mod probe;
 pub mod shares;
 pub mod starts;

@@ -5,15 +5,22 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use glam::DVec3;
 use gpui::{
     AnyElement, App, Bounds, Context, ImageSource, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ObjectFit, ParentElement as _, Pixels, RenderImage, Styled as _,
-    StyledImage as _, Window, canvas, div, img, px, relative, white,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement as _, Pixels, Point,
+    RenderImage, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, canvas,
+    div, img, px, relative, white,
 };
 use rust_i18n::t;
 use ui::ActiveTheme as _;
 
 use crate::panel::PlanetEditor;
+use crate::presets::DraggedPreset;
+
+/// How far a dab made on the map reaches, as a part of the planet's radius. The
+/// map always shows all of it.
+const DAB: f64 = 0.05;
 
 /// A picture for the window, from red, green, blue and alpha.
 pub fn image(rgba: Vec<u8>, [width, height]: [usize; 2]) -> Option<Arc<RenderImage>> {
@@ -51,19 +58,31 @@ impl PlanetEditor {
             }
         };
         div()
+            .id("planet-flat-map")
+            .on_drop(cx.listener(|this, preset: &DraggedPreset, window, cx| {
+                let radius = this.ground().map(|ground| ground.radius() * DAB);
+                let dab = radius.filter(|_| window.modifiers().alt);
+                if let Some(up) = this.map_at(window.mouse_position()) {
+                    this.drop_preset(&preset.0, up, dab, window, cx);
+                }
+            }))
             .relative()
             .size_full()
             .overflow_hidden()
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                this.point_at(this.map_at(event.position), cx);
+            }))
+            .on_hover(cx.listener(|this, inside: &bool, _, cx| {
+                if !inside {
+                    this.point_at(None, cx);
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    let map = fitted(this.map_place.get());
-                    if !map.contains(&event.position) {
+                    let Some(up) = this.map_at(event.position) else {
                         return;
-                    }
-                    let from = event.position - map.origin;
-                    let at = [from.x / map.size.width, from.y / map.size.height];
-                    let up = terrain_design::map::at(at.map(f64::from));
+                    };
                     if event.click_count >= 2 {
                         this.globe.update(cx, |globe, cx| globe.go_to(up, cx));
                     } else {
@@ -82,6 +101,17 @@ impl PlanetEditor {
             .child(self.map_ring())
             .child(canvas(follow, |_, (), _, _| {}).absolute().inset_0())
             .into_any_element()
+    }
+
+    /// The place on the planet that the flat map shows at a place in the window.
+    pub(crate) fn map_at(&self, at: Point<Pixels>) -> Option<DVec3> {
+        let map = fitted(self.map_place.get());
+        if !map.contains(&at) {
+            return None;
+        }
+        let from = at - map.origin;
+        let at = [from.x / map.size.width, from.y / map.size.height];
+        Some(terrain_design::map::at(at.map(f64::from)))
     }
 
     /// A ring round the place the probe is about.

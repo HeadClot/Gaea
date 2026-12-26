@@ -21,6 +21,10 @@ actions!(
         ToggleSun,
         /// Selects no biome and no place.
         SelectNothing,
+        /// Takes the selected biome out of the planet.
+        RemoveBiome,
+        /// Adds a copy of the selected biome.
+        DuplicateBiome,
         /// Puts the panels back where they were at first.
         ResetLayout,
     ]
@@ -50,6 +54,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("home", WholePlanet, here),
         KeyBinding::new("space", ToggleSun, here),
         KeyBinding::new("escape", SelectNothing, here),
+        KeyBinding::new("delete", RemoveBiome, here),
+        KeyBinding::new("secondary-d", DuplicateBiome, here),
     ]);
 }
 
@@ -69,6 +75,16 @@ impl PlanetEditor {
             }))
             .on_action(cx.listener(|this, _: &ToggleSun, _, cx| this.toggle_sun(cx)))
             .on_action(cx.listener(|this, _: &SelectNothing, _, cx| this.ask(None, cx)))
+            .on_action(cx.listener(|this, _: &RemoveBiome, window, cx| {
+                if let Some(slot) = this.chosen {
+                    this.remove_biome(slot, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &DuplicateBiome, window, cx| {
+                if let Some(slot) = this.chosen {
+                    this.duplicate_biome(slot, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &ResetLayout, window, cx| {
                 this.reset_layout(window, cx);
             }))

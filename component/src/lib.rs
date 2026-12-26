@@ -122,6 +122,7 @@ pub fn planets(world: &World, problems: &mut Vec<String>) -> Vec<Planet> {
                 },
                 ground,
                 recipe,
+                coarse: false,
             })
         })
         .chain(placed)
@@ -219,6 +220,7 @@ mod tests {
             rotation: DQuat::from_rotation_y(0.5),
             ground: Arc::new(Ground::new(&recipe, radius, None)),
             recipe,
+            coarse: false,
         })
     }
 
