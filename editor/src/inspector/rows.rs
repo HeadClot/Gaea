@@ -22,7 +22,7 @@ use ui::{
     v_flex,
 };
 
-use super::{choice_name, field_name, field_tip, layer_name, lower_first, spot};
+use super::{choice_name, field_name, field_tip, inside, layer_name, spot};
 use crate::biomes::percent;
 use crate::panel::PlanetEditor;
 use crate::randomise::lock_button;
@@ -228,13 +228,10 @@ impl PlanetEditor {
         let on = keys.iter().all(|key| locks::is_locked(recipe, whose, key));
         let by_biome = is_whole(recipe, whose);
         let what = match whose.slot().and_then(|slot| edits::biome(recipe, slot)) {
-            Some((_, biome)) => t!(
-                "Terrain.Lock.Of",
-                field = lower_first(name),
-                name = biome.name
-            )
-            .to_string(),
-            None => lower_first(name),
+            Some((_, biome)) => {
+                t!("Terrain.Lock.Of", field = inside(name), name = biome.name).to_string()
+            }
+            None => inside(name),
         };
         let tip = match (by_biome, on) {
             (true, _) => t!("Terrain.Lock.ByBiome"),
@@ -268,7 +265,7 @@ impl PlanetEditor {
         }
         let on = locks::is_locked(recipe, whose, field.key);
         let by_biome = is_whole(recipe, whose);
-        let name = lower_first(&field_name(field.key));
+        let name = inside(&field_name(field.key));
         let what = match whose.slot().and_then(|slot| edits::biome(recipe, slot)) {
             Some((_, biome)) => t!("Terrain.Lock.Of", field = name, name = biome.name).to_string(),
             None => name,
