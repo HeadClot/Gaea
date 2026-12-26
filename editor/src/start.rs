@@ -82,7 +82,7 @@ pub fn name(start: Start) -> SharedString {
 }
 
 /// Another surprise with each click.
-fn surprise() -> u64 {
+pub(crate) fn surprise() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     // Short enough to read out. A clock before 1970 is a surprise too.
     since.map_or(1, |since| since.as_millis() as u64 % 1_000_000)

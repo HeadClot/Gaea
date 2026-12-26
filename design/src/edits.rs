@@ -242,7 +242,7 @@ fn order(recipe: &Recipe, slot: u8) -> Option<i32> {
 }
 
 /// `name`, or with a number if another biome has it.
-fn free_name(recipe: &Recipe, name: &str) -> String {
+pub(crate) fn free_name(recipe: &Recipe, name: &str) -> String {
     let taken = |name: &str| recipe.biomes.values().any(|biome| biome.name == name);
     if !taken(name) {
         return name.to_owned();

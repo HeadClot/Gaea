@@ -164,11 +164,29 @@ hidden, reordered or deleted.
 
 ### Randomise
 
-*Randomise* (R) opens a small card: *how different* (a little, a lot, everything), the seed, and *Again*.
+*Randomise* (R) opens a small card: *how different* (a little, a lot, everything), the seed, and *Again*. With the card open, R
+makes the next try and Esc closes the card.
 
-- A lock sits beside every section and value: land, sea, climate, each biome, each number.
-- A locked biome keeps its dot and its look. Painting is kept unless the box *also painting* is on.
-- The result depends only on the seed, the settings and what is locked, as Orrery's *Generate* does.
+- A lock sits beside every section and value: land, sea, climate, each biome, each number. The ground layers of a biome have one
+  lock together.
+- A locked biome keeps its dot and its look. Painting is kept unless the box *Also remove what is painted* is on.
+- The result depends only on the planet, the seed, the settings and what is locked. For *everything*, what is not locked does not
+  count, as in Orrery's *Generate*.
+
+| How different | Land | Climate and numbers | Biomes |
+| --- | --- | --- | --- |
+| A little | Stays where it is | A little other | The same |
+| A lot | Another seed, so other continents | Other | The same, in other shades |
+| Everything | Another look, sea and seed | New | Others, chosen for the climate that comes out |
+
+Name, size and the materials of the ground layers stay in the first two. *Everything* keeps the name and the size. A biome that
+something is locked of, or that is painted somewhere, keeps its id and slot and gets a new look.
+
+*Again* takes the next seed, and varies the planet that was there before the first try, not the last try. Otherwise a planet
+would drift away step by step. A change by hand, a lock among them, makes what is shown the new start.
+
+Every value has random numbers of its own, by its name. So a lock leaves the other values as that seed had them. Each try is
+judged by the checks of the problem list, and one with new problems is made again, up to five times, before it is shown.
 
 ### Inspector
 
@@ -195,11 +213,12 @@ the same table.
 | G | Lands at the place that was clicked, or below the camera | Built |
 | Home | Whole planet | Built |
 | Space | Sun on or off | Built |
-| Esc | Selects no biome | Built |
+| Esc | Closes *Randomise*, or selects no biome | Built |
 | Ctrl+S | Save | Built |
 | Undo and redo | The editor's own commands and keys | Built |
 | Delete, Ctrl+D | Removes the selected biome, duplicates it | Built |
-| R, B | Randomise, paint | Later, with what they do |
+| R | Opens *Randomise*, and then makes the next try | Built |
+| B | Paint | Later, with what it does |
 
 All can be changed in the editor's keyboard shortcuts. The single keys do nothing while text is typed.
 
@@ -330,7 +349,8 @@ file keeps the radius it was designed at, and a check warns when it is used at l
 
 - **Biomes are kept by id.** Two people's changes usually merge. `slot` (0 to 31) is what the game and foliage see. It
   never changes while the biome exists.
-- **`locked`** names locked values, as `locked_values` does in Orrery.
+- **`locked`** names locked values, as `locked_values` does in Orrery. The planet has such a list, and each biome. The names are
+  the keys of the field table, and `biome` for a whole biome and `layers` for its ground layers. Locks change no ground.
 - **Unknown fields are kept** when a newer file is opened and saved.
 - **Asset fields end in `_asset`**, so the packager finds them. The `.planet` cook handler also names the materials itself.
 
@@ -387,7 +407,7 @@ turned into a sparse picture later, as a new kind of stroke.
 | --- | --- | --- | --- |
 | `terrain_world` (exists) | `world/` | `Recipe`, reading and writing the file, steps 1 to 5 | `orrery_core` |
 | `terrain_component` (exists) | `component/` | The recipe library with unsaved versions, the ground query, `PlacedPlanet` for the globe | `orrery_component` |
-| `terrain_design` (exists) | `design/` | The camera, views, flat map, shares, probe, small pictures and starting points. Edits, the climate chart, fields, checks and presets. Later brushes and randomise. No engine, no UI | `orrery_design` |
+| `terrain_design` (exists) | `design/` | The camera, views, flat map, shares, probe, small pictures and starting points. Edits, the climate chart, fields, checks, presets, locks and randomise. Later brushes. No engine, no UI | `orrery_design` |
 | `terrain_editor` (exists) | `editor/` | The tab, the open file with its undo steps, the file type, thumbnails | `orrery_editor` |
 | `terrain_plugin` (exists) | `.` | Registers them, the last two behind its `editor` feature | `orrery_plugin` |
 
@@ -681,6 +701,16 @@ flat map stood still during a drag, a typed number was lost when its name was th
 written over a file that had changed. Each was tried again in the editor or has a test.
 
 A preset saved from one planet was added to another. Not tried by hand: a planet with many strokes.
+
+**Phase 4 so far.** Randomise with locks is built. [Together with Orrery](#together-with-orrery) is not.
+
+It was tried in the editor on 2026-12-26 with simulated clicks, and the saved file was read after each step. The three amounts,
+a locked section, a locked biome, undo, redo and another try after undoing did what this page says. One try took 33 to 268 ms on
+a quiet computer. The file was there 2 s after the key, with saving and reading it. Of 40 seeds for a whole new planet, none
+gave one with an error or a warning.
+
+A review of the code found ten faults, which are fixed. The worst: two locks that lean on each other did not always hold, such
+as the height of hills when the new look of the biome was flat. A test now tries every two locks of four biomes.
 
 ### Risks
 

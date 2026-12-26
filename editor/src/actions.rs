@@ -19,12 +19,14 @@ actions!(
         WholePlanet,
         /// Turns the sun on, or lights the planet evenly.
         ToggleSun,
-        /// Selects no biome and no place.
+        /// Closes the card for variations, or selects no biome and no place.
         SelectNothing,
         /// Takes the selected biome out of the planet.
         RemoveBiome,
         /// Adds a copy of the selected biome.
         DuplicateBiome,
+        /// Opens the card for variations, and makes one when it is open.
+        Randomise,
         /// Puts the panels back where they were at first.
         ResetLayout,
     ]
@@ -55,6 +57,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", ToggleSun, here),
         KeyBinding::new("escape", SelectNothing, here),
         KeyBinding::new("delete", RemoveBiome, here),
+        KeyBinding::new("r", Randomise, here),
         KeyBinding::new("secondary-d", DuplicateBiome, here),
     ]);
 }
@@ -74,7 +77,15 @@ impl PlanetEditor {
                 this.globe.update(cx, |globe, cx| globe.show_whole(cx));
             }))
             .on_action(cx.listener(|this, _: &ToggleSun, _, cx| this.toggle_sun(cx)))
-            .on_action(cx.listener(|this, _: &SelectNothing, _, cx| this.ask(None, cx)))
+            .on_action(cx.listener(|this, _: &SelectNothing, _, cx| {
+                // What lies on top goes first.
+                if !this.close_randomise(cx) {
+                    this.ask(None, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Randomise, window, cx| {
+                this.randomise_key(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &RemoveBiome, window, cx| {
                 if let Some(slot) = this.chosen {
                     this.remove_biome(slot, window, cx);

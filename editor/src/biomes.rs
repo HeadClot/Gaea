@@ -9,7 +9,7 @@ use gpui::{
 };
 use rust_i18n::t;
 use terrain_design::shares::Share;
-use terrain_design::{chart, edits};
+use terrain_design::{chart, edits, locks};
 use terrain_world::{Biome, Color, SLOTS};
 use ui::button::{Button, ButtonVariants as _};
 use ui::context_menu::ContextMenuExt as _;
@@ -260,6 +260,7 @@ impl PlanetEditor {
             .min_w_0()
             .truncate()
             .child(biome.name.clone());
+        let is_locked = biome.locked.iter().any(|lock| lock == locks::BIOME);
         let place = order.iter().position(|other| *other == slot);
         let mut line = row(format!("planet-biome-{slot}").into(), selected, cx)
             .child(
@@ -270,6 +271,7 @@ impl PlanetEditor {
                     .bg(color(biome.map_color)),
             )
             .child(if grows { name } else { name.text_color(faint) })
+            .children(is_locked.then(|| Icon::new(IconName::Lock).xsmall().text_color(faint)))
             .child(share)
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if event.click_count() >= 2 {
@@ -348,6 +350,7 @@ impl PlanetEditor {
             )
             .child(div().flex_1())
             .children(order.into_iter().flatten())
+            .children(self.biome_lock("list", slot, cx))
             .child(
                 button("planet-biome-copy", IconName::Copy)
                     .tooltip_with_action(

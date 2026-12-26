@@ -12,7 +12,9 @@ use ui::menu::PopupMenuItem;
 use ui::slider::Slider;
 use ui::{ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, h_flex};
 
-use crate::actions::{CONTEXT, Land, NextView, ResetLayout, Save, ToggleSun, WholePlanet};
+use crate::actions::{
+    CONTEXT, Land, NextView, Randomise, ResetLayout, Save, ToggleSun, WholePlanet,
+};
 use crate::panel::PlanetEditor;
 
 /// A button that does what a command does, with its keys in the tooltip.
@@ -80,6 +82,18 @@ impl PlanetEditor {
                 )
                 .label(t!("Terrain.Tool.Layout").to_string())
                 .on_click(cx.listener(|this, _, window, cx| this.reset_layout(window, cx))),
+            )
+            .child(gap(cx))
+            .child(
+                button(
+                    "planet-randomise",
+                    t!("Terrain.Tool.RandomiseTip").to_string(),
+                    &Randomise,
+                )
+                .icon(IconName::DiceFive)
+                .label(t!("Terrain.Tool.Randomise").to_string())
+                .selected(self.randomise_is_open())
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_randomise(cx))),
             )
     }
 

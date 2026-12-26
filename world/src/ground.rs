@@ -517,6 +517,7 @@ fn fingerprint(recipe: &Recipe, radius: f64, seed: u64) -> u64 {
     plain.id.clear();
     plain.name.clear();
     plain.air.clear();
+    plain.locked.clear();
     plain.other.clear();
     for biome in plain.biomes.values_mut() {
         biome.name.clear();

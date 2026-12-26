@@ -31,7 +31,7 @@ use ui_common::in_task::InTask as _;
 use crate::document::{Document, State};
 use crate::globe::{Globe, GlobeEvent};
 use crate::start::Cards;
-use crate::{actions, biomes, chart, flat_map, inspector, notices, presets, problems};
+use crate::{actions, biomes, chart, flat_map, inspector, notices, presets, problems, randomise};
 
 /// The time of the day at first: hills have a bright and a dark side.
 const MORNING: f32 = 9.5;
@@ -84,6 +84,7 @@ pub struct PlanetEditor {
     pub(crate) biome_list: biomes::ListState,
     pub(crate) presets: presets::PresetsState,
     pub(crate) problems: problems::ProblemsState,
+    pub(crate) randomise: randomise::RandomiseState,
     pub(crate) workspace: Option<Entity<Workspace>>,
     focus: FocusHandle,
     this: WeakEntity<Self>,
@@ -153,6 +154,7 @@ impl PlanetEditor {
             biome_list: Default::default(),
             presets: Default::default(),
             problems: Default::default(),
+            randomise: Default::default(),
             workspace: None,
             focus: cx.focus_handle(),
             this: cx.weak_entity(),
@@ -220,8 +222,11 @@ impl PlanetEditor {
         let recipe = document.recipe().clone();
         // It is also new again after undoing the choice.
         self.starting |= starts::is_new(&recipe);
-        if self.starting && self.cards.is_empty() {
-            self.cards.draw(cx);
+        if self.starting {
+            self.close_randomise(cx);
+            if self.cards.is_empty() {
+                self.cards.draw(cx);
+            }
         }
         let ground = Arc::new(Ground::new(&recipe, recipe.design_radius_m, None));
         if let Some(before) = self.recipe().cloned() {

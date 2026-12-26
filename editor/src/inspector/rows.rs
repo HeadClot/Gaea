@@ -7,9 +7,9 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use rust_i18n::t;
-use terrain_design::edits;
 use terrain_design::fields::{self, Control, Field, Group, Row, Value, Whose};
 use terrain_design::shares::Share;
+use terrain_design::{edits, locks};
 use terrain_world::{Biome, LAYERS, Recipe};
 use ui::button::{Button, ButtonVariants as _};
 use ui::color_picker::ColorPicker;
@@ -22,9 +22,10 @@ use ui::{
     v_flex,
 };
 
-use super::{choice_name, field_name, field_tip, layer_name, spot};
+use super::{choice_name, field_name, field_tip, layer_name, lower_first, spot};
 use crate::biomes::percent;
 use crate::panel::PlanetEditor;
+use crate::randomise::lock_button;
 
 const LABEL: Pixels = px(112.0);
 
@@ -48,7 +49,7 @@ fn heading(text: String, cx: &App) -> Div {
         .child(text)
 }
 
-fn group_heading(group: Group, cx: &App) -> Option<Div> {
+fn group_name(group: Group) -> Option<String> {
     let text = match group {
         Group::Name | Group::Layer => return None,
         Group::Land => t!("Terrain.Inspector.Land"),
@@ -58,7 +59,12 @@ fn group_heading(group: Group, cx: &App) -> Option<Div> {
         Group::Rules => t!("Terrain.Inspector.Rules"),
         Group::Shape => t!("Terrain.Inspector.Shape"),
     };
-    Some(heading(text.to_string(), cx))
+    Some(text.to_string())
+}
+
+/// Whether a lock on the whole biome holds its values.
+fn is_whole(recipe: &Recipe, whose: Whose) -> bool {
+    whose.slot().is_some() && locks::is_locked(recipe, whose, locks::BIOME)
 }
 
 /// What is worth knowing about a group, below its values.
@@ -115,7 +121,7 @@ impl PlanetEditor {
         for (whose, rows) in &parts {
             list = match *whose {
                 Whose::Layer(slot, layer) => {
-                    list.child(self.layer(slot, usize::from(layer), rows, cx))
+                    list.child(self.layer(&recipe, slot, usize::from(layer), rows, cx))
                 }
                 whose => list.children(self.groups(&recipe, whose, rows, cx)),
             };
@@ -127,7 +133,7 @@ impl PlanetEditor {
     }
 
     /// Whose values these are.
-    fn head(&self, cx: &App) -> Div {
+    fn head(&self, cx: &mut Context<Self>) -> Div {
         let Some((_, biome)) = self.chosen_biome() else {
             return faint(t!("Terrain.Inspector.Planet").to_string(), cx);
         };
@@ -142,7 +148,8 @@ impl PlanetEditor {
             // Until the new map is there.
             None => t!("Terrain.Inspector.Biome").to_string(),
         };
-        faint(text, cx)
+        let lock = self.biome_lock("head", biome.slot, cx);
+        faint(text, cx).h_flex().justify_between().children(lock)
     }
 
     /// The values of the planet or of a biome under the headings of their groups,
@@ -159,20 +166,29 @@ impl PlanetEditor {
             rows.iter().partition(|row| row.field.advanced);
         for part in usual.chunk_by(|a, b| a.field.group == b.field.group) {
             let group = part[0].field.group;
-            out.extend(group_heading(group, cx).map(IntoElement::into_any_element));
-            out.extend(part.iter().map(|row| self.row(row, whose, cx)));
+            if let Some(name) = group_name(group) {
+                let keys = locks::section(recipe, whose, group);
+                let all = locks::all_of(whose, group);
+                let lock = self.section_lock(recipe, whose, &name, [keys, all], cx);
+                let line = heading(name, cx).h_flex().justify_between().children(lock);
+                out.push(line.into_any_element());
+            }
+            out.extend(part.iter().map(|row| self.row(recipe, row, whose, cx)));
             let note = note(group, whose, recipe).map(|note| faint(note, cx));
             out.extend(note.map(IntoElement::into_any_element));
         }
         if !advanced.is_empty() {
             out.push(self.advanced_line(cx));
             if self.inspector.advanced {
-                out.extend(advanced.iter().map(|row| self.row(row, whose, cx)));
+                out.extend(advanced.iter().map(|row| self.row(recipe, row, whose, cx)));
             }
         }
         if matches!(whose, Whose::Biome(_)) {
-            let layers = heading(t!("Terrain.Inspector.Layers").to_string(), cx);
-            out.push(layers.into_any_element());
+            let name = t!("Terrain.Inspector.Layers").to_string();
+            let keys = [vec![locks::LAYERS], vec![locks::LAYERS]];
+            let lock = self.section_lock(recipe, whose, &name, keys, cx);
+            let line = heading(name, cx).h_flex().justify_between().children(lock);
+            out.push(line.into_any_element());
         }
         out
     }
@@ -198,7 +214,80 @@ impl PlanetEditor {
             .into_any_element()
     }
 
-    fn row(&self, row: &Row, whose: Whose, cx: &mut Context<Self>) -> AnyElement {
+    /// The lock of all values under a heading. It opens `all`, also those that are
+    /// not there now.
+    fn section_lock(
+        &self,
+        recipe: &Recipe,
+        whose: Whose,
+        name: &str,
+        [keys, all]: [Vec<&'static str>; 2],
+        cx: &mut Context<Self>,
+    ) -> Option<Button> {
+        let first = *keys.first()?;
+        let on = keys.iter().all(|key| locks::is_locked(recipe, whose, key));
+        let by_biome = is_whole(recipe, whose);
+        let what = match whose.slot().and_then(|slot| edits::biome(recipe, slot)) {
+            Some((_, biome)) => t!(
+                "Terrain.Lock.Of",
+                field = lower_first(name),
+                name = biome.name
+            )
+            .to_string(),
+            None => lower_first(name),
+        };
+        let tip = match (by_biome, on) {
+            (true, _) => t!("Terrain.Lock.ByBiome"),
+            (_, true) => t!("Terrain.Lock.SectionOff"),
+            (_, false) => t!("Terrain.Lock.SectionOn"),
+        };
+        Some(
+            lock_button(format!("planet-lock-section-{first}").into(), on, cx)
+                .tooltip(tip.to_string())
+                .disabled(by_biome)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_lock(whose, if on { &all } else { &keys }, !on, &what, cx);
+                })),
+        )
+    }
+
+    /// The lock of one value, or the place of one.
+    fn value_lock(
+        &self,
+        recipe: &Recipe,
+        field: &'static Field,
+        whose: Whose,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        // The layers of a biome have one lock together.
+        if matches!(whose, Whose::Layer(..)) {
+            return None;
+        }
+        if !locks::can_lock(field) {
+            return Some(div().flex_none().size_5().into_any_element());
+        }
+        let on = locks::is_locked(recipe, whose, field.key);
+        let by_biome = is_whole(recipe, whose);
+        let name = lower_first(&field_name(field.key));
+        let what = match whose.slot().and_then(|slot| edits::biome(recipe, slot)) {
+            Some((_, biome)) => t!("Terrain.Lock.Of", field = name, name = biome.name).to_string(),
+            None => name,
+        };
+        let tip = match (by_biome, on) {
+            (true, _) => t!("Terrain.Lock.ByBiome"),
+            (_, true) => t!("Terrain.Lock.ValueOff"),
+            (_, false) => t!("Terrain.Lock.ValueOn"),
+        };
+        let button = lock_button(format!("planet-lock-{}", field.key).into(), on, cx)
+            .tooltip(tip.to_string())
+            .disabled(by_biome)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_lock(whose, &[field.key], !on, &what, cx);
+            }));
+        Some(div().flex_none().child(button).into_any_element())
+    }
+
+    fn row(&self, recipe: &Recipe, row: &Row, whose: Whose, cx: &mut Context<Self>) -> AnyElement {
         let said = self.inspector.said.as_ref();
         let said = said.filter(|said| (said.field, said.whose) == (row.field.key, whose));
         let said = said.map(|said| {
@@ -215,7 +304,8 @@ impl PlanetEditor {
                 h_flex()
                     .gap_1()
                     .child(self.label(row, whose, cx))
-                    .child(control),
+                    .child(control)
+                    .children(self.value_lock(recipe, row.field, whose, cx)),
             )
             .children(said)
             .into_any_element()
@@ -293,7 +383,14 @@ impl PlanetEditor {
     }
 
     /// One ground layer, with buttons for its place among the others.
-    fn layer(&self, slot: u8, layer: usize, rows: &[Row], cx: &mut Context<Self>) -> AnyElement {
+    fn layer(
+        &self,
+        recipe: &Recipe,
+        slot: u8,
+        layer: usize,
+        rows: &[Row],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some((_, biome)) = self.chosen_biome() else {
             return div().into_any_element();
         };
@@ -342,7 +439,7 @@ impl PlanetEditor {
             .border_1()
             .border_color(cx.theme().border)
             .child(line)
-            .children(rows.iter().map(|row| self.row(row, whose, cx)))
+            .children(rows.iter().map(|row| self.row(recipe, row, whose, cx)))
             .into_any_element()
     }
 

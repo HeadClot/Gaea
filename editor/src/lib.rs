@@ -9,6 +9,7 @@
 //! - `cards`: the probe's answer and the legend on the globe.
 //! - `flat_map`, `biomes`, `chart`, `inspector`, `presets`, `problems`: the panels
 //!   round the globe.
+//! - `randomise`: variations of the planet, and the locks.
 //! - `editing`: how those panels change the planet.
 //! - `document`: the open file, its steps to undo, and saving it.
 //! - `disk`: reading and writing that file.
@@ -35,6 +36,7 @@ mod panel;
 mod presets;
 mod problems;
 pub mod provider;
+mod randomise;
 mod scene;
 mod start;
 pub mod thumbnail;

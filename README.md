@@ -15,7 +15,7 @@ look at it from all sides.
 
 It does not have these yet:
 
-- Painting with brushes in the editor, and random planets with parts of them locked
+- Painting with brushes in the editor
 - Blending between levels of detail
 - Collision
 - Shadows cast by the ground
@@ -51,6 +51,12 @@ painted only there. Your own biomes can be saved as presets for the other planet
 
 ![The equator gets colder until ice spreads, then the sea level rises](docs/images/editor/inspector.gif)
 
+**Make variations.** *Randomise* changes a planet a little, a lot, or makes a whole new one. Close the lock beside a value,
+a section or a biome first, and it stays. From the same planet, the same seed and locks always give the same result, and each
+try can be undone.
+
+![The desert is locked, then four new planets are made around it](docs/images/editor/randomise.gif)
+
 **Find mistakes.** The editor says in plain words what is wrong, such as a biome that grows nowhere, and often fixes it with a
 click.
 
@@ -81,7 +87,6 @@ Undo, redo and save work as in the other editors, and open levels show your chan
 These are planned, and not there yet:
 
 - painting with brushes
-- random planets, with what you like about this one locked
 - choosing plants and layered materials for each biome
 
 - [Spec](docs/planet-editor-spec.md)

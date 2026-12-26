@@ -51,6 +51,8 @@ Terrain.Tool.View: "View: %{view}"
 Terrain.Tool.ViewTip: What the colours show
 Terrain.Tool.Sun: Sun
 Terrain.Tool.SunTip: Turn the sun on, or light the planet evenly
+Terrain.Tool.Randomise: Randomise
+Terrain.Tool.RandomiseTip: Make variations of this planet
 Terrain.Tool.Layout: Reset panels
 Terrain.Tool.LayoutTip: Put the panels back where they were at first
 
@@ -346,3 +348,35 @@ Terrain.Problem.FixWall: "Lower its ground to %{height} m"
 Terrain.Problem.FixRelief: "Lower the relief to %{relief} m"
 Terrain.Problem.FixStrokes: "Remove the strokes that others cover completely: %{count}"
 Terrain.Problem.FixDot: "Move it to a climate this planet has: %{temperature} °C, moisture %{moisture}%"
+
+# Variations
+Terrain.Randomise.Title: Randomise
+Terrain.Randomise.Close: Close
+Terrain.Randomise.Little: A little
+Terrain.Randomise.LittleTip: The same planet with slightly different numbers and colours. The continents stay where they are.
+Terrain.Randomise.Lot: A lot
+Terrain.Randomise.LotTip: The same biomes, on different land and in a different climate.
+Terrain.Randomise.Everything: Everything
+Terrain.Randomise.EverythingTip: A whole new planet with other biomes. What is locked or painted stays, and so do the name and the size.
+Terrain.Randomise.Seed: Seed
+Terrain.Randomise.Go: Randomise
+Terrain.Randomise.Again: Again
+Terrain.Randomise.Working: Working...
+Terrain.Randomise.GoTip: From the same planet, the same seed and locks always give the same result. Each try is one step to undo.
+Terrain.Randomise.Painting: Also remove what is painted
+Terrain.Randomise.NoLocks: Close a lock in the inspector to keep a value, a section or a whole biome.
+Terrain.Randomise.Locks: "Locks that are closed: %{count}. What they hold stays as it is."
+Terrain.Randomise.Undo: "Randomise with seed %{seed}"
+Terrain.Randomise.Task: Randomise the planet
+
+# Locks
+Terrain.Lock.ValueOn: Lock this, so that Randomise leaves it alone
+Terrain.Lock.ValueOff: Unlock this, so that Randomise can change it
+Terrain.Lock.SectionOn: Lock everything in this section, so that Randomise leaves it alone
+Terrain.Lock.SectionOff: Unlock everything in this section
+Terrain.Lock.BiomeOn: Lock the whole biome, so that Randomise leaves it alone
+Terrain.Lock.BiomeOff: Unlock the biome
+Terrain.Lock.ByBiome: The whole biome is locked. Unlock it at the top.
+Terrain.Lock.Of: "%{field} of %{name}"
+Terrain.Lock.UndoLock: "Lock %{what}"
+Terrain.Lock.UndoUnlock: "Unlock %{what}"

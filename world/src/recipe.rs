@@ -43,6 +43,9 @@ pub struct Recipe {
     /// The sky's name for the air.
     pub air: String,
     pub gravity_m_s2: f64,
+    /// Names of the planet's own values that randomising leaves alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked: Vec<String>,
     /// What a newer version wrote and this one does not know.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -64,6 +67,7 @@ impl Default for Recipe {
             strokes: Vec::new(),
             air: "None".to_owned(),
             gravity_m_s2: 9.81,
+            locked: Vec::new(),
             other: Map::new(),
         }
     }

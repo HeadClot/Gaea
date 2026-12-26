@@ -3,7 +3,7 @@
 
 use gpui::{
     AnyElement, App, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, div, px,
+    ParentElement as _, Styled as _, Window, div, px,
 };
 use rust_i18n::t;
 use terrain_design::look::{self, Legend, View, paint_color};
@@ -15,7 +15,7 @@ use crate::biomes::color;
 use crate::panel::PlanetEditor;
 use crate::toolbar::view_name;
 
-fn card(cx: &App) -> Div {
+pub(crate) fn card(cx: &App) -> Div {
     let theme = cx.theme();
     v_flex()
         .absolute()
@@ -94,7 +94,8 @@ fn metres(height: f64) -> String {
 
 impl PlanetEditor {
     /// The globe with what is written on top of it.
-    pub fn globe_part(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn globe_part(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let randomise = self.randomise_card(window, cx);
         let hint = div()
             .absolute()
             .top_2()
@@ -109,6 +110,7 @@ impl PlanetEditor {
             .child(hint)
             .children(self.probe_card(cx))
             .children(self.legend(cx))
+            .children(randomise)
             .into_any_element()
     }
 

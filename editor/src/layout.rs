@@ -94,7 +94,7 @@ impl Render for PartPanel {
             editor.update(cx, |editor, cx| match part {
                 Part::Biomes => editor.biomes(window, cx),
                 Part::Presets => editor.presets_part(window, cx),
-                Part::Globe => editor.globe_part(cx),
+                Part::Globe => editor.globe_part(window, cx),
                 Part::Chart => editor.chart_part(window, cx),
                 Part::Map => editor.map_part(cx),
                 Part::Problems => editor.problems_part(window, cx),
