@@ -1,0 +1,15 @@
+[package]
+name = "terrain_world"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): the cube sphere, its quadtree and the tile meshes. No engine, editor or renderer dependency"
+
+[dependencies]
+glam = { workspace = true }
+bytemuck = { workspace = true, features = ["derive"] }
+# The cube faces a ball is cut into, shared with what walks on it.
+pulsar_solids = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "terrain_api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): what its crates, and later other plugins, agree on. No statics"
+
+[features]
+default = ["gpu"]
+# The renderer payload's key and type.
+gpu = ["dep:helio-core"]
+
+[dependencies]
+glam = { workspace = true }
+helio-core = { workspace = true, optional = true }
+
+[lints]
+workspace = true

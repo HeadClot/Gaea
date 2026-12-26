@@ -1,0 +1,29 @@
+[package]
+name = "terrain_component"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): the planet component and what it publishes for drawing"
+
+[features]
+default = ["gpu"]
+# What the renderer is handed. A dedicated server builds the component
+# without it.
+gpu = ["terrain_api/gpu"]
+
+[dependencies]
+terrain_api = { workspace = true }
+engine_class_derive = { workspace = true }
+pulsar_reflection = { workspace = true }
+pulsar_scenedb = { workspace = true }
+pulsar_scenedb_derive = { workspace = true }
+pulsar_world_registry = { workspace = true }
+pulsar_scene_model = { workspace = true }
+# The engine-class derive logs through it.
+tracing = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+glam = { workspace = true }
+
+[lints]
+workspace = true

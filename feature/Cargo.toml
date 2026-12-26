@@ -1,0 +1,23 @@
+[package]
+name = "helio-pass-terrain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Helio render pass: planet terrain tiles into the G-buffer"
+
+[dependencies]
+terrain_api = { workspace = true, features = ["gpu"] }
+terrain_world = { workspace = true }
+helio-core = { workspace = true }
+helio-feature-api = { workspace = true }
+helio-frame-api = { workspace = true }
+helio-tasks = { workspace = true }
+wgpu = { workspace = true }
+glam = { workspace = true }
+bytemuck = { workspace = true, features = ["derive"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+naga = { version = "31", features = ["wgsl-in"] }

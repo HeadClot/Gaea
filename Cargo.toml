@@ -1,0 +1,35 @@
+[package]
+name = "terrain_plugin"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): the plugin's root crate, the one place it registers everything it contributes"
+
+[features]
+default = ["gpu"]
+# What draws the planets. A dedicated server builds the plugin without it.
+gpu = [
+    "dep:helio-pass-terrain",
+    "dep:helio-feature-api",
+    "terrain_component/gpu",
+    "engine_backend/render",
+]
+# A game links the root without it.
+editor = ["gpu"]
+# The plugin as a library of its own, loaded by the editor from plugins/editor.
+dll = ["editor", "dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
+
+[dependencies]
+pulsar_plugins = { workspace = true }
+pulsar_world_registry = { workspace = true }
+plugin_editor_api = { workspace = true, optional = true }
+engine_backend = { path = "../../../crates/core/engine_backend", default-features = false }
+terrain_component = { path = "component", default-features = false }
+helio-pass-terrain = { workspace = true, optional = true }
+helio-feature-api = { workspace = true, optional = true }
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]

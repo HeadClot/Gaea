@@ -1,0 +1,12 @@
+# The `pulsar.terrain` plugin's descriptor. A project enables or disables it
+# in its Pulsar.toml (`[plugins]`); disabled, its kind is absent. Its root
+# crate carries this file (`pulsar_plugins::installed!`).
+id = "pulsar.terrain"
+name = "Planet Terrain"
+description = "Planets drawn as heightfield tiles from orbit to the ground: the component and the renderer feature that draws it"
+enabled_by_default = true
+provides = [
+  { id = "pulsar.terrain.classes", kind = "class", members = ["PlanetTerrainComponent"], version = 1 },
+]
+requires = []
+root = "terrain_plugin"
