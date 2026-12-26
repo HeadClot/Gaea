@@ -184,7 +184,7 @@ impl PlanetEditor {
 
     /// What the step to undo is called: "Change temperature of Grassland".
     fn name_change(&self, field: &Field, whose: Whose) -> String {
-        let value = lower_first(&field_name(field.key));
+        let value = inside(&field_name(field.key));
         let biome = whose
             .slot()
             .and_then(|slot| Some(edits::biome(self.recipe()?, slot)?.1));
@@ -376,6 +376,14 @@ fn problem(why: Problem) -> Option<String> {
         Problem::Gone => return None,
     };
     Some(text.to_string())
+}
+
+/// A label inside a sentence. German writes its nouns with a capital there too.
+fn inside(text: &str) -> String {
+    if ui_common::locale().starts_with("de") {
+        return text.to_owned();
+    }
+    lower_first(text)
 }
 
 fn lower_first(text: &str) -> String {
