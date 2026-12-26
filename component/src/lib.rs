@@ -198,10 +198,18 @@ mod tests {
     use glam::DVec3;
     use pulsar_scene_model::attachments::{NewInstance, spawn_instance};
     use pulsar_scene_model::{Transform, TransformValue};
-    use pulsar_scenedb::SceneDb;
+    use pulsar_scenedb::{SceneDb, SharedChangeTracker};
     use terrain_world::{Ground, Recipe};
 
     use super::*;
+
+    /// A scene that counts its changes, as the engine makes them.
+    fn scene() -> SceneDb {
+        let mut scene = SceneDb::new();
+        let tracker = SharedChangeTracker::counting();
+        scene.world.attach_change_tracker(tracker);
+        scene
+    }
 
     fn placed(radius: f64) -> PlacedPlanet {
         let recipe = Arc::new(Recipe::bare());
@@ -226,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_placed_planet_is_listed_as_given_beside_the_others() {
-        let mut scene = SceneDb::new();
+        let mut scene = scene();
         let globe = scene.world.spawn();
         let given = placed(5000.0);
         scene.world.insert(globe, given.clone());
@@ -248,7 +256,7 @@ mod tests {
 
     #[test]
     fn replacing_a_placed_planet_changes_the_level() {
-        let mut scene = SceneDb::new();
+        let mut scene = scene();
         let globe = scene.world.spawn();
         scene.world.insert(globe, placed(5000.0));
         let before = scene.world.revision();
@@ -263,7 +271,7 @@ mod tests {
     fn a_still_level_is_told_of_every_new_version_once() {
         // No such file, so that only the unsaved version can be shown.
         let path = std::env::temp_dir().join("terrain_component_told/none.planet");
-        let mut scene = SceneDb::new();
+        let mut scene = scene();
         scene.register_subsystem(PlanetVersions);
         let planet = PlanetTerrainComponent {
             planet_asset: PlanetPath(path.to_string_lossy().into_owned()),
