@@ -112,7 +112,8 @@ jobs:
 
       # Release only: a debug build passes the Windows linker's export limit.
       - name: Clippy
-        run: cargo clippy --release $PACKAGES --all-targets -- -D warnings
+        # Without `--no-deps` the engine's crates would be held to it as well.
+        run: cargo clippy --release --no-deps $PACKAGES --all-targets -- -D warnings
 
       - name: Build the tests and the libraries they load
         run: cargo build --release $PACKAGES $IMPL --lib
