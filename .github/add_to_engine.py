@@ -13,6 +13,8 @@ CRATES = [
     ("terrain_plugin", ""),
     ("terrain_api", "api"),
     ("terrain_component", "component"),
+    ("terrain_design", "design"),
+    ("terrain_editor", "editor"),
     ("helio-pass-terrain", "feature"),
     ("terrain_world", "world"),
 ]

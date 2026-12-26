@@ -33,12 +33,36 @@ pub(crate) fn build(p: &mut pulsar_plugins::PluginBuilder) {
         },
     });
 
+    // Only views have to draw again. Whoever asks for a planet's ground always
+    // gets the newest.
     #[cfg(feature = "gpu")]
-    crate::rendering::build(p);
+    {
+        use pulsar_world_registry::SceneSubsystemRegistration;
+        use terrain_component::PlanetVersions;
+
+        p.add(SceneSubsystemRegistration {
+            origin: p.origin(),
+            name: PlanetVersions::NAME,
+            install: |scene| scene.register_subsystem(PlanetVersions),
+        });
+        crate::rendering::build(p);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "gpu")]
+    #[test]
+    fn registers_its_feature() {
+        let features =
+            engine_backend::subsystems::render::helio_renderer::render_features::plugin_features();
+        assert!(
+            features.ids().contains(&"pulsar.terrain"),
+            "features: {:?}",
+            features.ids()
+        );
+    }
+
     /// Every registration of the plugin names this root, so it resolves to
     /// the plugin's id.
     #[test]

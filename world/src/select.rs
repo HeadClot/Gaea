@@ -5,7 +5,9 @@ use glam::{DVec3, DVec4};
 use crate::{TileBounds, TileId, finest_level};
 
 /// A node splits when the camera is nearer than this many of its sides.
-const SPLIT: f64 = 2.5;
+pub const SPLIT: f64 = 2.5;
+/// [`SPLIT`] for a planet that is being changed: about a quarter of the tiles.
+pub const COARSE_SPLIT: f64 = 1.25;
 
 /// What the view sees from, in the planet's frame.
 #[derive(Clone, Copy, Debug)]
@@ -14,6 +16,8 @@ pub struct View {
     /// Planes `n·p + w >= 0` inside, `n` of unit length; a zero plane passes
     /// everything.
     pub frustum: [DVec4; 6],
+    /// How many of its sides away a node splits, such as [`SPLIT`].
+    pub split: f64,
 }
 
 /// The planet as [`select`] needs to know it.
@@ -106,7 +110,7 @@ fn visit(
         return;
     }
     let gap = view.eye.distance(bounds.centre) - bounds.radius;
-    if tile.level >= finest || gap >= bounds.edge * SPLIT {
+    if tile.level >= finest || gap >= bounds.edge * view.split {
         out.draw.push(tile);
         return;
     }
@@ -161,16 +165,25 @@ mod tests {
         View {
             eye,
             frustum: [DVec4::ZERO; 6],
+            split: SPLIT,
         }
     }
 
     fn selected(eye: DVec3, tiles: &mut impl Tiles) -> Selection {
+        selected_at(SPLIT, eye, tiles)
+    }
+
+    fn selected_at(split: f64, eye: DVec3, tiles: &mut impl Tiles) -> Selection {
         let mut out = Selection::default();
         let globe = Globe {
             radius: EARTH,
             range: [0.0; 2],
         };
-        select(&globe, &all_round(eye), tiles, &mut out);
+        let view = View {
+            split,
+            ..all_round(eye)
+        };
+        select(&globe, &view, tiles, &mut out);
         out
     }
 
@@ -201,6 +214,17 @@ mod tests {
         assert!(out.draw.len() < 1500, "{}", out.draw.len());
     }
 
+    /// Each tile takes time to build, and a hand does not wait.
+    #[test]
+    fn a_planet_that_is_dragged_has_far_fewer_tiles() {
+        for height in [2.0, 40_000.0, 2_000_000.0] {
+            let eye = DVec3::new(0.3, 0.8, -0.2).normalize() * (EARTH + height);
+            let count = |split| selected_at(split, eye, &mut Every).draw.len();
+            let (fine, coarse) = (count(SPLIT), count(COARSE_SPLIT));
+            assert!(coarse * 2 < fine, "{coarse} of {fine} at {height}");
+        }
+    }
+
     #[test]
     fn from_far_away_the_faces_in_sight_are_the_planet() {
         let out = selected(DVec3::X * EARTH * 100.0, &mut Every);
@@ -225,6 +249,15 @@ mod tests {
     /// cube's edges.
     #[test]
     fn neighbours_differ_by_one_level_at_most() {
+        neighbours_at(SPLIT);
+    }
+
+    #[test]
+    fn neighbours_differ_by_one_level_while_dragged() {
+        neighbours_at(COARSE_SPLIT);
+    }
+
+    fn neighbours_at(split: f64) {
         for way in [
             DVec3::new(0.3, 0.8, -0.2),
             DVec3::new(1.0, 1.0, 0.0),
@@ -233,7 +266,7 @@ mod tests {
         ] {
             for height in [2.0, 500.0, 40_000.0, 2_000_000.0] {
                 let eye = way.normalize() * (EARTH + height);
-                let out = selected(eye, &mut Every);
+                let out = selected_at(split, eye, &mut Every);
                 let drawn: HashSet<_> = out.draw.iter().copied().collect();
                 let level_at = |up: DVec3| {
                     let at = pulsar_solids::round::OnFace::toward(up);

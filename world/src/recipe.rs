@@ -43,6 +43,9 @@ pub struct Recipe {
     /// The sky's name for the air.
     pub air: String,
     pub gravity_m_s2: f64,
+    /// Names of the planet's own values that randomising leaves alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked: Vec<String>,
     /// What a newer version wrote and this one does not know.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -64,6 +67,7 @@ impl Default for Recipe {
             strokes: Vec::new(),
             air: "None".to_owned(),
             gravity_m_s2: 9.81,
+            locked: Vec::new(),
             other: Map::new(),
         }
     }
@@ -368,6 +372,20 @@ impl Color {
                 ((part + 0.055) / 1.055).powf(2.4)
             }
         })
+    }
+
+    /// The other way of [`Self::linear`], as near as a byte comes. Light past
+    /// what a colour can hold is cut off.
+    pub fn from_linear(light: [f32; 3]) -> Self {
+        Self(light.map(|light| {
+            let light = light.clamp(0.0, 1.0);
+            let part = if light <= 0.003_130_8 {
+                light * 12.92
+            } else {
+                1.055 * light.powf(1.0 / 2.4) - 0.055
+            };
+            (part * 255.0).round() as u8
+        }))
     }
 }
 

@@ -1,0 +1,51 @@
+[package]
+name = "terrain_editor"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "Planet Terrain (`pulsar.terrain`): the planet editor. The `.planet` file type and the tab that opens one"
+
+[dependencies]
+terrain_world = { workspace = true }
+terrain_design = { workspace = true }
+# What the globe's scene holds, and the unsaved versions levels show.
+terrain_component = { workspace = true, features = ["editor"] }
+glam = { workspace = true }
+# The globe: a render runtime over a private scene with a sun and a sky.
+engine_backend = { workspace = true }
+engine_state = { workspace = true }
+ui_helio_viewport = { workspace = true }
+helio = { workspace = true }
+pulsar_scenedb = { workspace = true }
+pulsar_scene_model = { workspace = true }
+pulsar_world_registry = { workspace = true }
+wgpu = { workspace = true }
+parking_lot = { workspace = true }
+# The file type, its editor and the project's files.
+plugin_manager = { workspace = true }
+plugin_editor_api = { workspace = true, features = ["editor"] }
+engine_fs = { workspace = true }
+editor_task_queue = { workspace = true }
+gpui-ce = { workspace = true }
+ui = { workspace = true }
+ui_common = { workspace = true }
+# What other plugins and assistants can ask for by name.
+pulsar_mcp = { workspace = true }
+pulsar_plugins = { workspace = true }
+# The flat map and the small pictures.
+image = { workspace = true }
+serde_json = { workspace = true }
+# Names a planet the first time it is begun.
+uuid = { workspace = true }
+rust-i18n = { workspace = true }
+tracing = { workspace = true }
+profiling = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+# Headless UI tests: GPUI's test context.
+gpui-ce = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

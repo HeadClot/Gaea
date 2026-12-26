@@ -17,6 +17,9 @@ pub struct Planet {
     /// What the ground was made from. Its colours are read from here, so that
     /// a change of colour alone builds no ground.
     pub recipe: Arc<Recipe>,
+    /// Drawn with fewer tiles, which are there sooner: for a planet that somebody
+    /// is changing by hand.
+    pub coarse: bool,
 }
 
 /// The payload key the scene publishes its planets under.

@@ -13,7 +13,8 @@ use glam::DVec3;
 
 use crate::noise::{Noise, hash, smooth, unit};
 use crate::recipe::{Biome, LandStyle, Recipe, SLOTS, STROKE_UNIT, ShapeKind, Special, StrokeKind};
-use crate::{GRID, finest_level};
+use crate::shows::steps;
+use crate::{GRID, Paint as Painted, Shows, finest_level};
 
 /// The chart's step: 10 °C, or 10 points of moisture.
 const CHART_STEP: f64 = 10.0;
@@ -62,7 +63,7 @@ const PATCHES: [[f64; 2]; 13] = [
 ];
 
 /// What there is to know about a place.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sample {
     /// The ground, above the planet's radius.
     pub height_m: f64,
@@ -109,6 +110,14 @@ struct Dot {
     temperature: f64,
     moisture: f64,
     reach: f64,
+}
+
+impl Dot {
+    /// How far a climate is from it, in chart steps, squared. The lowest wins.
+    fn score(&self, [t, m]: [f64; 2]) -> f64 {
+        let (dt, dm) = (t - self.temperature, m - self.moisture);
+        dt * dt + dm * dm - self.reach * self.reach
+    }
 }
 
 #[derive(Debug)]
@@ -186,6 +195,7 @@ impl Brush {
 #[derive(Debug)]
 pub struct Ground {
     radius: f64,
+    shows: Shows,
     fingerprint: u64,
     range: [f64; 2],
     relief: f64,
@@ -311,6 +321,7 @@ impl Ground {
         let design = sound(recipe.design_radius_m, radius).max(1.0);
         Self {
             radius,
+            shows: Shows::Biomes,
             fingerprint: fingerprint(recipe, radius, seed),
             range,
             relief,
@@ -385,6 +396,56 @@ impl Ground {
         self.fingerprint
     }
 
+    /// The same ground, its tiles naming something else than biomes. Its tiles
+    /// are others, so its fingerprint is too.
+    pub fn showing(mut self, shows: Shows) -> Self {
+        if shows != self.shows {
+            // The number of the variant, and never 0: the ground of a game is
+            // named by its recipe alone.
+            self.fingerprint = crate::noise::mix(self.fingerprint ^ (shows as u64 + 1));
+            self.shows = shows;
+        }
+        self
+    }
+
+    pub fn shows(&self) -> Shows {
+        self.shows
+    }
+
+    pub fn sea_level(&self) -> f64 {
+        self.sea_level
+    }
+
+    /// The slots of the biomes on the climate chart, the one that suits a
+    /// climate best first.
+    pub fn by_climate(&self, temperature_c: f64, moisture: f64) -> Vec<u8> {
+        let at = [temperature_c / CHART_STEP, moisture / CHART_STEP];
+        let mut all: Vec<_> = self.dots.iter().map(|d| (d.score(at), d.slot)).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.into_iter().map(|(_, slot)| slot as u8).collect()
+    }
+
+    /// How much of each biome the climate chart gives to a climate, by slot.
+    /// Special biomes and painted ones lie over it.
+    pub fn climate_shares(&self, temperature_c: f64, moisture: f64) -> [f64; SLOTS] {
+        let mut out = [0.0; SLOTS];
+        let at = [temperature_c / CHART_STEP, moisture / CHART_STEP];
+        let score = |dot: &Dot| dot.score(at);
+        let lowest = self.dots.iter().map(score).fold(f64::MAX, f64::min);
+        let mut total = 0.0;
+        for dot in &self.dots {
+            let near = 1.0 - (score(dot) - lowest) / self.blend;
+            if near > 0.0 {
+                out[dot.slot] = near * near;
+                total += near * near;
+            }
+        }
+        if total > 0.0 {
+            out.iter_mut().for_each(|share| *share /= total);
+        }
+        out
+    }
+
     /// Heights that no ground is below or above.
     pub fn range(&self) -> [f64; 2] {
         self.range
@@ -456,6 +517,7 @@ fn fingerprint(recipe: &Recipe, radius: f64, seed: u64) -> u64 {
     plain.id.clear();
     plain.name.clear();
     plain.air.clear();
+    plain.locked.clear();
     plain.other.clear();
     for biome in plain.biomes.values_mut() {
         biome.name.clear();
@@ -632,6 +694,43 @@ impl Patch<'_> {
         }
     }
 
+    /// How much brushes changed `up`, by [`Paint`](Painted). Together 1.
+    pub fn painted(&self, up: DVec3) -> [f64; Painted::ALL.len()] {
+        let mut out = [0.0; Painted::ALL.len()];
+        for brush in &self.brushes {
+            let kind = match brush.paint {
+                Paint::Temperature(by) if by < 0.0 => Painted::Colder,
+                Paint::Temperature(_) => Painted::Warmer,
+                Paint::Moisture(by) if by < 0.0 => Painted::Drier,
+                Paint::Moisture(_) => Painted::Wetter,
+                Paint::Biome(_) => Painted::Biome,
+            };
+            let felt = &mut out[kind as usize];
+            *felt = brush.strength(up).max(*felt);
+        }
+        let all: f64 = out.iter().sum();
+        if all > 1.0 {
+            out.iter_mut().for_each(|felt| *felt /= all);
+        }
+        out[Painted::Nothing as usize] = (1.0 - all).max(0.0);
+        out
+    }
+
+    /// What a vertex at `up` names: how much there is of each slot.
+    pub(crate) fn named(&self, up: DVec3, sample: &Sample) -> [f64; SLOTS] {
+        let shows = self.ground.shows;
+        match shows {
+            Shows::Biomes => sample.biomes,
+            Shows::Painted => {
+                let mut out = [0.0; SLOTS];
+                let painted = self.painted(up);
+                out[..painted.len()].copy_from_slice(&painted);
+                out
+            }
+            _ => steps(shows.at(self.ground, sample).unwrap_or(0.0)),
+        }
+    }
+
     /// Where there are mountains, 0 to 1.
     fn mountain_mask(&self, up: DVec3, inland: f64) -> f64 {
         let ground = self.ground;
@@ -672,24 +771,7 @@ impl Patch<'_> {
 
     fn biomes(&self, up: DVec3, altitude: f64, temperature: f64, moisture: f64) -> [f64; SLOTS] {
         let ground = self.ground;
-        let mut out = [0.0; SLOTS];
-        let (t, m) = (temperature / CHART_STEP, moisture / CHART_STEP);
-        let score = |dot: &Dot| {
-            let (dt, dm) = (t - dot.temperature, m - dot.moisture);
-            dt * dt + dm * dm - dot.reach * dot.reach
-        };
-        let lowest = ground.dots.iter().map(score).fold(f64::MAX, f64::min);
-        let mut total = 0.0;
-        for dot in &ground.dots {
-            let near = 1.0 - (score(dot) - lowest) / ground.blend;
-            if near > 0.0 {
-                out[dot.slot] = near * near;
-                total += near * near;
-            }
-        }
-        if total > 0.0 {
-            out.iter_mut().for_each(|share| *share /= total);
-        }
+        let mut out = ground.climate_shares(temperature, moisture);
 
         let mut cover = |slot: usize, by: f64| {
             if by > 0.0 {
@@ -782,6 +864,61 @@ mod tests {
             hidden: false,
             other: Default::default(),
         }
+    }
+
+    #[test]
+    fn showing_a_value_changes_the_tiles_and_not_the_ground() {
+        let recipe = temperate();
+        let plain = ground(&recipe);
+        let warm = ground(&recipe).showing(Shows::Temperature);
+        assert_ne!(plain.fingerprint(), warm.fingerprint());
+        assert_eq!(
+            plain.fingerprint(),
+            ground(&recipe).showing(Shows::Biomes).fingerprint()
+        );
+        for up in places(500) {
+            let here = sample(&warm, up);
+            assert_eq!(here, sample(&plain, up));
+            let named = warm.near(up, 0.0).named(up, &here);
+            let at: f64 = named
+                .iter()
+                .zip(0u32..)
+                .map(|(s, i)| s * f64::from(i))
+                .sum();
+            let degrees = at / 31.0 * 100.0 - 50.0;
+            let there = here.temperature_c.clamp(-50.0, 50.0);
+            assert!((degrees - there).abs() < 1.0e-9);
+        }
+    }
+
+    #[test]
+    fn the_biome_that_suits_a_climate_best_comes_first() {
+        let recipe = temperate();
+        let ground = ground(&recipe);
+        for biome in recipe.biomes.values() {
+            if let Some(place) = &biome.place {
+                let order = ground.by_climate(place.temperature_c, place.moisture);
+                assert_eq!((order.len(), order[0]), (8, biome.slot));
+            }
+        }
+    }
+
+    #[test]
+    fn paint_tells_what_it_did() {
+        let (up, far) = (DVec3::X, -DVec3::X);
+        let mut recipe = temperate();
+        recipe
+            .strokes
+            .push(stroke(StrokeKind::Temperature, -8.0, "", &[up]));
+        let colder = ground(&recipe);
+        let patch = colder.near(DVec3::ZERO, 2.0);
+        assert_eq!(patch.painted(up), [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(patch.painted(far)[Painted::Nothing as usize], 1.0);
+        recipe
+            .strokes
+            .push(stroke(StrokeKind::Biome, 0.0, "ice", &[up]));
+        let both = ground(&recipe).near(DVec3::ZERO, 2.0).painted(up);
+        assert_eq!(both, [0.0, 0.0, 0.5, 0.0, 0.0, 0.5]);
     }
 
     #[test]
