@@ -19,7 +19,7 @@ actions!(
         WholePlanet,
         /// Turns the sun on, or lights the planet evenly.
         ToggleSun,
-        /// Selects no biome.
+        /// Selects no biome and no place.
         SelectNothing,
         /// Puts the panels back where they were at first.
         ResetLayout,
@@ -68,7 +68,7 @@ impl PlanetEditor {
                 this.globe.update(cx, |globe, cx| globe.show_whole(cx));
             }))
             .on_action(cx.listener(|this, _: &ToggleSun, _, cx| this.toggle_sun(cx)))
-            .on_action(cx.listener(|this, _: &SelectNothing, _, cx| this.choose(None, cx)))
+            .on_action(cx.listener(|this, _: &SelectNothing, _, cx| this.ask(None, cx)))
             .on_action(cx.listener(|this, _: &ResetLayout, window, cx| {
                 this.reset_layout(window, cx);
             }))

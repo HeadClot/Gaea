@@ -268,7 +268,7 @@
     "steppe": {
       "slot": 3,
       "name": "Dry steppe",
-      "map_color": "#8c8f4c",
+      "map_color": "#849440",
       "place": {
         "temperature_c": 6.0,
         "moisture": 43.0,

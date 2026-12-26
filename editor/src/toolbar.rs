@@ -9,7 +9,6 @@ use rust_i18n::t;
 use terrain_design::look::View;
 use ui::button::{Button, ButtonVariants as _};
 use ui::menu::PopupMenuItem;
-use ui::popover::PopoverAnchorExt as _;
 use ui::slider::Slider;
 use ui::{ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, h_flex};
 
@@ -115,19 +114,23 @@ impl PlanetEditor {
     fn view_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (now, editor) = (self.view, cx.weak_entity());
         let label = t!("Terrain.Tool.View", view = view_name(now)).to_string();
-        button("planet-view", t!("Terrain.Tool.ViewTip").to_string(), &NextView)
-            .label(label)
-            .dropdown_caret(true)
-            .dropdown_menu_with_anchor(Corner::TopLeft, move |menu, _, _| {
-                View::ALL.into_iter().fold(menu, |menu, view| {
-                    let editor = editor.clone();
-                    let item = PopupMenuItem::new(view_name(view)).checked(view == now);
-                    menu.item(item.on_click(move |_, _, cx| {
-                        // The tab may be closed by now.
-                        let _ = editor.update(cx, |this, cx| this.set_view(view, cx));
-                    }))
-                })
+        button(
+            "planet-view",
+            t!("Terrain.Tool.ViewTip").to_string(),
+            &NextView,
+        )
+        .label(label)
+        .dropdown_caret(true)
+        .dropdown_menu_with_anchor(Corner::TopLeft, move |menu, _, _| {
+            View::ALL.into_iter().fold(menu, |menu, view| {
+                let editor = editor.clone();
+                let item = PopupMenuItem::new(view_name(view)).checked(view == now);
+                menu.item(item.on_click(move |_, _, cx| {
+                    // The tab may be closed by now.
+                    let _ = editor.update(cx, |this, cx| this.set_view(view, cx));
+                }))
             })
+        })
     }
 
     /// The sun: on or off, and the time of the day.
@@ -138,11 +141,15 @@ impl PlanetEditor {
         h_flex()
             .gap_2()
             .child(
-                button("planet-sun", t!("Terrain.Tool.SunTip").to_string(), &ToggleSun)
-                    .icon(IconName::Sun)
-                    .label(t!("Terrain.Tool.Sun").to_string())
-                    .selected(self.sunlit)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sun(cx))),
+                button(
+                    "planet-sun",
+                    t!("Terrain.Tool.SunTip").to_string(),
+                    &ToggleSun,
+                )
+                .icon(IconName::Sun)
+                .label(t!("Terrain.Tool.Sun").to_string())
+                .selected(self.sunlit)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_sun(cx))),
             )
             .child(
                 div().w(px(110.0)).child(

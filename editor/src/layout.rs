@@ -88,7 +88,7 @@ fn arrange(
     cx: &mut App,
 ) {
     let dock = area.downgrade();
-    let mut tabs = |part: Part, window: &mut Window, cx: &mut App| {
+    let tabs = |part: Part, window: &mut Window, cx: &mut App| {
         let panel = cx.new(|cx| PartPanel {
             editor: editor.clone(),
             part,
@@ -129,6 +129,8 @@ impl PlanetEditor {
         if let Some(workspace) = &self.workspace {
             let area = workspace.read(cx).dock_area().clone();
             arrange(&cx.entity().downgrade(), &area, window, cx);
+            // The panel that had the keys is gone.
+            window.focus(&self.focus_handle(cx), cx);
         }
     }
 }

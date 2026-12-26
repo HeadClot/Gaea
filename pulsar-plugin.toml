@@ -8,5 +8,9 @@ enabled_by_default = true
 provides = [
   { id = "pulsar.terrain.classes", kind = "class", members = ["PlanetTerrainComponent"], version = 1 },
 ]
-requires = []
+# The globe of the planet editor is lit by a sun under a sky.
+requires = [
+  { id = "pulsar.sky.classes", optional = true },
+  { id = "pulsar.lights.classes", optional = true },
+]
 root = "terrain_plugin"

@@ -190,10 +190,6 @@ impl Document {
             && (self.unwritten || self.gone || self.saving || lock(&self.history).is_dirty())
     }
 
-    pub fn is_saving(&self) -> bool {
-        self.saving
-    }
-
     /// Whether somebody else's version waits for [`Self::keep_mine`] or
     /// [`Self::load_theirs`].
     pub fn is_outside(&self) -> bool {
@@ -450,7 +446,7 @@ impl Document {
             Ok(Look::Changed(print, theirs)) => {
                 self.gone = false;
                 match theirs {
-                    Ok(loaded) if !self.is_unsaved() => self.take_over(loaded, print, cx),
+                    Ok(loaded) if !self.is_unsaved() => self.take_over(*loaded, print, cx),
                     // A version that cannot be read is no reason to lose this one.
                     _ => {
                         self.outside = Some(Outside {
@@ -524,5 +520,207 @@ impl Document {
                 window.push_notification(Notification::error(text).autohide(false), cx);
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+    use std::time::Instant;
+
+    use engine_fs::virtual_fs;
+    use gpui::{AppContext as _, Empty, Entity, TestAppContext, VisualTestContext};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    struct Open {
+        folder: Rc<TempDir>,
+        document: Entity<Document>,
+    }
+
+    impl Open {
+        /// A file written by hand, open in a window.
+        fn new(cx: &mut TestAppContext) -> (Self, &mut VisualTestContext) {
+            cx.executor().allow_parking();
+            cx.update(|cx| {
+                ui::init(cx);
+                ui::themes::init(cx);
+            });
+            let folder = Rc::new(tempfile::tempdir().expect("a folder"));
+            let path = folder.path().join("veyra.planet");
+            virtual_fs::write_file(&path, BY_HAND).expect("writes");
+            let mut document = None;
+            let (_, cx) = cx.add_window_view(|window, cx| {
+                document = Some(cx.new(|cx| Document::open(path, None, window, cx)));
+                Root::new(cx.new(|_| Empty).into(), window, cx)
+            });
+            let document = document.expect("made with the window");
+            let open = Self { folder, document };
+            open.until("read", cx, Document::is_ready);
+            (open, cx)
+        }
+
+        /// Waits for `done`: tasks run on threads of their own.
+        fn until(&self, what: &str, cx: &mut VisualTestContext, done: impl Fn(&Document) -> bool) {
+            let started = Instant::now();
+            loop {
+                cx.run_until_parked();
+                if self
+                    .document
+                    .read_with(cx, |it, _| it.job.is_none() && done(it))
+                {
+                    return;
+                }
+                let waited = started.elapsed();
+                assert!(waited < Duration::from_secs(30), "never happened: {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn update(
+            &self,
+            cx: &mut VisualTestContext,
+            does: impl FnOnce(&mut Document, &mut Context<Document>),
+        ) {
+            self.document.update(cx, does);
+        }
+
+        fn name_planet(&self, name: &str, cx: &mut VisualTestContext) {
+            self.update(cx, |it, cx| it.change("Name", named(it, name), None, cx));
+        }
+
+        fn save(&self, cx: &mut VisualTestContext) {
+            cx.update(|window, cx| self.document.update(cx, |it, cx| it.save(window, cx)));
+        }
+
+        /// The name of the planet, and whether it is unsaved.
+        fn now(&self, cx: &mut VisualTestContext) -> (String, bool) {
+            self.document
+                .read_with(cx, |it, _| (it.recipe.name.clone(), it.is_unsaved()))
+        }
+
+        fn file(&self) -> Vec<u8> {
+            virtual_fs::read_file(&self.folder.path().join("veyra.planet")).expect("reads")
+        }
+
+        fn write(&self, text: &[u8]) {
+            virtual_fs::write_file(&self.folder.path().join("veyra.planet"), text).expect("writes");
+        }
+    }
+
+    const BY_HAND: &[u8] = br#"{ "name": "Veyra", "weather": {"storms": 3} }"#;
+
+    fn named(document: &Document, name: &str) -> Recipe {
+        Recipe {
+            name: name.to_owned(),
+            ..Recipe::clone(&document.recipe)
+        }
+    }
+
+    fn state(name: &str, unsaved: bool) -> (String, bool) {
+        (name.to_owned(), unsaved)
+    }
+
+    #[gpui::test]
+    fn a_planet_is_changed_undone_saved_and_read_back(cx: &mut TestAppContext) {
+        let (open, cx) = Open::new(cx);
+        open.save(cx);
+        open.until("saved", cx, |it| !it.is_unsaved());
+        assert_eq!(open.file(), BY_HAND, "only opened and saved");
+
+        open.name_planet("Orun", cx);
+        assert_eq!(open.now(cx), state("Orun", true));
+        open.update(cx, Document::undo);
+        assert_eq!(open.now(cx), state("Veyra", false));
+        open.update(cx, Document::redo);
+
+        // What is changed while it is saved is not in the file yet.
+        open.save(cx);
+        open.name_planet("Sel", cx);
+        open.until("saved", cx, |it| !it.saving);
+        assert_eq!(open.now(cx), state("Sel", true));
+        let on_disk = disk::open(&open.folder.path().join("veyra.planet")).expect("reads");
+        assert_eq!(on_disk.0.recipe.name, "Orun");
+        assert_eq!(on_disk.0.recipe.other["weather"]["storms"], 3);
+
+        // Asked for twice, the second save has the last change.
+        open.save(cx);
+        open.name_planet("Tarn", cx);
+        open.save(cx);
+        open.until("saved", cx, |it| !it.is_unsaved());
+        let on_disk = disk::open(&open.folder.path().join("veyra.planet")).expect("reads");
+        let shown = open.document.read_with(cx, |it, _| it.recipe.clone());
+        assert_eq!(on_disk.0.recipe, *shown);
+        assert_eq!(shown.name, "Tarn");
+    }
+
+    #[gpui::test]
+    fn a_dragged_value_is_one_step(cx: &mut TestAppContext) {
+        let (open, cx) = Open::new(cx);
+        let drag = |name: &str, cx: &mut VisualTestContext| {
+            open.update(cx, |it, cx| {
+                it.change("Name", named(it, name), Some("name".into()), cx);
+            });
+        };
+        drag("a", cx);
+        drag("b", cx);
+        open.update(cx, |it, _| it.end_merge());
+        drag("c", cx);
+        open.update(cx, Document::undo);
+        assert_eq!(open.now(cx), state("b", true));
+        open.update(cx, Document::undo);
+        assert_eq!(open.now(cx), state("Veyra", false));
+    }
+
+    #[gpui::test]
+    fn a_change_from_elsewhere_is_taken_or_asked_about(cx: &mut TestAppContext) {
+        let (open, cx) = Open::new(cx);
+        open.write(br#"{ "name": "Theirs" }"#);
+        open.update(cx, Document::look);
+        open.until("taken", cx, |it| it.recipe.name == "Theirs");
+        assert!(!open.now(cx).1);
+        open.update(cx, Document::undo);
+        assert_eq!(open.now(cx), state("Veyra", true));
+
+        open.write(br#"{ "name": "Second" }"#);
+        open.save(cx);
+        open.until("asked", cx, Document::is_outside);
+        assert_eq!(open.now(cx), state("Veyra", true));
+        open.update(cx, Document::load_theirs);
+        open.until("loaded", cx, |it| !it.is_outside());
+        assert_eq!(open.now(cx), state("Second", false));
+
+        open.name_planet("Mine", cx);
+        open.write(b"broken");
+        open.save(cx);
+        open.until("asked", cx, Document::is_outside);
+        open.update(cx, Document::load_theirs);
+        open.until("refused", cx, Document::is_outside);
+        assert_eq!(open.now(cx), state("Mine", true));
+        open.update(cx, Document::keep_mine);
+        open.until("saved", cx, |it| !it.is_unsaved());
+        let on_disk = disk::open(&open.folder.path().join("veyra.planet")).expect("reads");
+        assert_eq!(on_disk.0.recipe.name, "Mine");
+    }
+
+    #[gpui::test]
+    fn a_file_that_cannot_be_read_is_never_written(cx: &mut TestAppContext) {
+        let (open, cx) = Open::new(cx);
+        open.write(b"broken");
+        let path = open.folder.path().join("veyra.planet");
+        let broken = cx.update(|window, cx| cx.new(|cx| Document::open(path, None, window, cx)));
+        let second = Open {
+            folder: open.folder.clone(),
+            document: broken,
+        };
+        second.until("refused", cx, |it| matches!(it.state, State::Failed(_)));
+        second.name_planet("x", cx);
+        second.save(cx);
+        assert_eq!(open.file(), b"broken");
+        open.write(BY_HAND);
+        second.update(cx, Document::read);
+        second.until("read", cx, Document::is_ready);
+        assert_eq!(second.now(cx), state("Veyra", false));
     }
 }

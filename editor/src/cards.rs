@@ -2,8 +2,8 @@
 //! view mean, and why a place is what it is.
 
 use gpui::{
-    AnyElement, App, Context, Div, FontWeight, IntoElement, ParentElement as _, Styled as _, div,
-    px,
+    AnyElement, App, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Styled as _, div, px,
 };
 use rust_i18n::t;
 use terrain_design::look::{self, Legend, View, paint_color};
@@ -19,6 +19,8 @@ fn card(cx: &App) -> Div {
     let theme = cx.theme();
     v_flex()
         .absolute()
+        // The mouse on it does nothing to the globe.
+        .occlude()
         .p_2()
         .gap_1()
         .rounded_md()
@@ -111,7 +113,10 @@ impl PlanetEditor {
 
     fn probe_card(&self, cx: &App) -> Option<Div> {
         let (name, lines) = told(self.probe.as_ref()?, self.recipe()?);
-        let name = div().text_sm().font_weight(FontWeight::SEMIBOLD).child(name);
+        let name = div()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(name);
         Some(
             card(cx)
                 .left_3()
@@ -131,7 +136,9 @@ impl PlanetEditor {
             Legend::Scale { colors, ends, zero } => {
                 const WIDTH: f32 = 224.0;
                 let end = |value: f64| match self.view {
-                    View::Temperature => t!("Terrain.Legend.Degrees", value = format!("{value:.0}")),
+                    View::Temperature => {
+                        t!("Terrain.Legend.Degrees", value = format!("{value:.0}"))
+                    }
                     View::Moisture => t!("Terrain.Legend.Percent", value = format!("{value:.0}")),
                     _ => t!("Terrain.Legend.Metres", value = format!("{value:.0}")),
                 };

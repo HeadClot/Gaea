@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Bounds, Context, ImageSource, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, ObjectFit, ParentElement as _, Pixels, RenderImage, Styled as _,
-    StyledImage as _, canvas, div, img, px, relative, white,
+    AnyElement, App, Bounds, Context, ImageSource, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, ObjectFit, ParentElement as _, Pixels, RenderImage, Styled as _,
+    StyledImage as _, Window, canvas, div, img, px, relative, white,
 };
 use rust_i18n::t;
 use ui::ActiveTheme as _;
@@ -17,10 +17,7 @@ use crate::panel::PlanetEditor;
 
 /// A picture for the window, from red, green, blue and alpha.
 pub fn image(rgba: Vec<u8>, [width, height]: [usize; 2]) -> Option<Arc<RenderImage>> {
-    let mut pixels = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
-    for pixel in pixels.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
+    let pixels = image::RgbaImage::from_raw(width as u32, height as u32, rgba)?;
     Some(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
 }
 
@@ -46,6 +43,13 @@ impl PlanetEditor {
                 .into_any_element();
         };
         let place = self.map_place.clone();
+        let tab = cx.entity_id();
+        // The ring is put where the map was drawn last.
+        let follow = move |bounds, window: &mut Window, _: &mut App| {
+            if place.replace(bounds) != bounds {
+                window.on_next_frame(move |_, cx| cx.notify(tab));
+            }
+        };
         div()
             .relative()
             .size_full()
@@ -73,11 +77,7 @@ impl PlanetEditor {
                     .object_fit(ObjectFit::Contain),
             )
             .child(self.map_ring())
-            .child(
-                canvas(move |bounds, _, _| place.set(bounds), |_, (), _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
+            .child(canvas(follow, |_, (), _, _| {}).absolute().inset_0())
             .into_any_element()
     }
 

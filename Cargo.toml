@@ -16,7 +16,13 @@ gpu = [
     "engine_backend/render",
 ]
 # A game links the root without it.
-editor = ["gpu", "terrain_component/editor"]
+editor = [
+    "gpu",
+    "terrain_component/editor",
+    "dep:terrain_editor",
+    "dep:plugin_manager",
+    "dep:ui_common",
+]
 # The plugin as a library of its own, loaded by the editor from plugins/editor.
 dll = ["editor", "dep:plugin_editor_api", "plugin_editor_api/editor", "plugin_editor_api/shared-dylibs"]
 
@@ -30,6 +36,10 @@ engine_fs = { workspace = true }
 ui_types_common = { workspace = true }
 terrain_component = { path = "component", default-features = false }
 helio-pass-terrain = { workspace = true, optional = true }
+# The planet editor, and where its file type and pictures are registered.
+terrain_editor = { workspace = true, optional = true }
+plugin_manager = { workspace = true, optional = true }
+ui_common = { workspace = true, optional = true }
 helio-feature-api = { workspace = true, optional = true }
 
 [lints]

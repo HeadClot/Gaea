@@ -21,9 +21,8 @@ use glam::DVec3;
 use gpui::{
     AnyElement, App, Bounds, Context, EventEmitter, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
-    Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, SurfaceColorConversion, Task, WgpuSurfaceHandle, Window, canvas, div, px,
-    relative, wgpu_surface, white,
+    Render, ScrollWheelEvent, SharedString, Styled as _, Subscription, SurfaceColorConversion,
+    Task, WgpuSurfaceHandle, Window, canvas, div, px, relative, wgpu_surface, white,
 };
 use rust_i18n::t;
 use terrain_component::Planet;
@@ -427,7 +426,7 @@ impl Globe {
             (Held::View(from), Some(MouseButton::Right)) => {
                 self.held = Some(Held::View(to));
                 let by = [to.x - from.x, to.y - from.y].map(|by| f64::from(by) * TURN);
-                self.steer(cx, |camera, _, _| camera.turn(by));
+                self.steer(cx, |camera, ground, _| camera.turn(ground, by));
             }
             // The button came up outside.
             _ => self.held = None,
@@ -490,9 +489,7 @@ impl Globe {
                     .into_any_element();
             }
             Slot::Failed(why) => why.clone(),
-            Slot::Unmade | Slot::Making { .. } => {
-                t!("Terrain.Globe.Opening").to_string().into()
-            }
+            Slot::Unmade | Slot::Making { .. } => t!("Terrain.Globe.Opening").to_string().into(),
         };
         div()
             .size_full()

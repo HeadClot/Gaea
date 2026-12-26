@@ -5,6 +5,7 @@
 //! front of it (`terrain_design::camera`), so every number is small where the
 //! eye is, at any size of planet.
 
+use std::any::Any;
 use std::sync::{Arc, Mutex};
 
 use engine_backend::scene::components::TransformValue;
@@ -17,66 +18,57 @@ use engine_backend::subsystems::render::helio_renderer::pipelines;
 use glam::DVec3;
 use pulsar_scene_model::attachments::NewInstance;
 use pulsar_scenedb::{Entity, World};
-use pulsar_world_registry::{ComponentPayload, attach_component};
+use pulsar_world_registry::{ComponentPayload, attach_component, components_with_method};
 use serde_json::{Value, json};
 use terrain_component::{PlacedPlanet, Planet};
 
-/// The radius of the Earth, whose air the sky's values are for.
-const EARTH_KM: f64 = 6360.0;
+/// The method by which a sky takes on a planet's air, as in any level.
+const FOLLOW_GROUND: &str = "follow_ground";
 
-/// The air round a planet, as the sky draws it.
+/// The air round a planet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sky {
-    /// From the planet's middle to the lowest ground.
-    radius_km: f64,
-    /// Light it scatters, against the Earth's: red, green and blue of the thin
-    /// air, and the haze.
-    scatter: [f64; 3],
-    haze: f64,
+    /// From the planet's middle to the lowest ground, where the air begins.
+    radius_m: f64,
+    /// As the sky's plugin names it.
+    air: String,
 }
 
 impl Sky {
     /// `None` for a planet without air.
     pub fn of(planet: &Planet) -> Option<Self> {
-        let (scatter, haze) = match planet.recipe.air.as_str() {
-            "" | "None" => return None,
-            "Thin" => ([0.35, 0.3, 0.25], 1.0),
-            "Dusty" => ([1.6, 0.7, 0.35], 3.0),
-            "Thick" => ([2.0, 1.6, 1.0], 4.0),
-            // Earthlike, and what this version does not know.
-            _ => ([1.0; 3], 1.0),
-        };
+        let air = &planet.recipe.air;
         let ground = &planet.ground;
-        Some(Self {
-            radius_km: (ground.radius() + ground.range()[0]).max(1.0) / 1000.0,
-            scatter,
-            haze,
+        (!air.is_empty() && air != "None").then(|| Self {
+            radius_m: (ground.radius() + ground.range()[0]).max(1.0),
+            air: air.clone(),
         })
     }
 
-    /// The sky's component. A small planet gets a lower and denser air, so that
-    /// from far away its edge glows as the Earth's does, and not like a ball of
-    /// fog. It is not made as low as its size says, or mountains would stand
-    /// out of it.
-    fn component(&self) -> Value {
-        let low = (self.radius_km / EARTH_KM).clamp(1.0e-6, 1.0).sqrt();
-        let of_earth = [5.802e-3, 13.558e-3, 33.1e-3];
-        let rayleigh: [f64; 3] = std::array::from_fn(|i| of_earth[i] * self.scatter[i] / low);
-        let mie = 3.996e-3 * self.haze / low;
-        json!({
-            "placement": "PlanetAtOwner",
-            "planet_radius_km": self.radius_km,
-            "thickness_km": 100.0 * low,
-            "rayleigh_scattering": rayleigh,
-            "rayleigh_scale_height_km": 8.0 * low,
-            "mie_scattering": [mie; 3],
-            "mie_absorption": [mie * 0.11; 3],
-            "mie_scale_height_km": 1.2 * low,
-            "ozone_absorption": [0.65e-3 / low, 1.881e-3 / low, 0.085e-3 / low],
-            "ozone_center_km": 25.0 * low,
-            "ozone_width_km": 15.0 * low,
-            "clouds_enabled": false,
-        })
+    /// Gives the sky at `instance` this air. What the air is made of is the
+    /// sky plugin's to say.
+    fn fill(&self, world: &mut World, instance: Entity) -> Result<(), String> {
+        let whole = || Box::new(1.0f64) as Box<dyn Any>;
+        for sky in components_with_method(FOLLOW_GROUND) {
+            if !world.has_component(instance, sky) {
+                continue;
+            }
+            let mut arguments: Vec<Box<dyn Any>> = vec![
+                Box::new(true),
+                Box::new(self.radius_m),
+                Box::new(self.air.clone()),
+                // Its density, its tint, and its haze.
+                whole(),
+                whole(),
+                whole(),
+                whole(),
+                whole(),
+            ];
+            world
+                .call_component_method(instance, sky, FOLLOW_GROUND, &mut arguments)
+                .map_err(|error| format!("{error:?}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -98,14 +90,13 @@ pub struct Stage {
     air: Option<Sky>,
 }
 
-fn attach(world: &mut World, object: Entity, class: &str, data: Value) -> Result<(), String> {
+fn attach(world: &mut World, object: Entity, class: &str, data: Value) -> Result<Entity, String> {
     attach_component(
         world,
         object,
         NewInstance::new(class),
         ComponentPayload::Json(data),
     )
-    .map(|_| ())
     .map_err(|error| error.to_string())
 }
 
@@ -122,11 +113,13 @@ fn spawn_sky(world: &mut World, sky: Option<&Sky>, centre: DVec3) -> Result<Enti
     let object = world
         .spawn_object(object)
         .map_err(|error| error.to_string())?;
-    let data = sky.map_or_else(
-        || json!({ "placement": "OpenSpace", "clouds_enabled": false }),
-        Sky::component,
-    );
-    attach(world, object, "AtmosphereComponent", data)?;
+    let space = json!({ "placement": "OpenSpace", "clouds_enabled": false });
+    // Air of a name that nobody knows leaves the stars.
+    let filled = attach(world, object, "AtmosphereComponent", space)
+        .and_then(|instance| sky.map_or(Ok(()), |sky| sky.fill(world, instance)));
+    if let Err(error) = filled {
+        tracing::warn!("the globe has no air: {error}");
+    }
     Ok(object)
 }
 
@@ -141,7 +134,10 @@ impl Stage {
             // Hills shade themselves. A shadow map has no reach from orbit.
             "shadows": { "cast_shadows": false },
         });
-        attach(world, sun, "LightComponent", light)?;
+        // Without the lights' or the sky's plugin there is still a planet to see.
+        if let Err(error) = attach(world, sun, "LightComponent", light) {
+            tracing::warn!("the globe has no sun: {error}");
+        }
         let sky = spawn_sky(world, shown.sky.as_ref(), shown.planet.centre)?;
         let planet = world.spawn();
         world.insert(planet, PlacedPlanet(shown.planet));

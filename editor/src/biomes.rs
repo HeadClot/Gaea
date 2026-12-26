@@ -101,7 +101,11 @@ impl PlanetEditor {
                     this.go_to(slot, cx);
                 }))
         });
-        let name = div().flex_1().min_w_0().truncate().child(biome.name.clone());
+        let name = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .child(biome.name.clone());
         row(format!("planet-biome-{slot}").into(), selected, cx)
             .child(
                 div()

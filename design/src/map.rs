@@ -137,15 +137,15 @@ impl Map {
         let bare = paint_color(Paint::Nothing).linear();
         let scale = SCALES.iter().position(|scale| *scale == view.shows());
         let pixel = |cell: &Cell| {
-            let [r, g, b] = match (scale, view) {
+            let light = match (scale, view) {
                 (Some(scale), _) => between(&light, cell.scales[scale]),
                 (None, View::Painted) => mixed(&light, cell.painted, bare),
                 (None, _) => {
                     let shade = f32::from(cell.shade) / LEVEL as f32;
                     mixed(&light, cell.biomes, bare).map(|part| part * shade)
                 }
-            }
-            .map(encoded);
+            };
+            let Color([r, g, b]) = Color::from_linear(light);
             [r, g, b, 255]
         };
         let mut out = vec![0; self.cells.len() * 4];
@@ -290,16 +290,6 @@ fn between(light: &[[f32; 3]; SLOTS], at: u16) -> [f32; 3] {
     let below = (at as usize).min(SLOTS - 2);
     let part = at - below as f32;
     std::array::from_fn(|i| light[below][i] * (1.0 - part) + light[below + 1][i] * part)
-}
-
-/// The other way of [`Color::linear`], for one part of a colour.
-fn encoded(light: f32) -> u8 {
-    let part = if light <= 0.003_130_8 {
-        light * 12.92
-    } else {
-        1.055 * light.powf(1.0 / 2.4) - 0.055
-    };
-    (part * 255.0).round() as u8
 }
 
 #[cfg(test)]

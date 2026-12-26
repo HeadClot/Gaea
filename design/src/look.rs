@@ -240,6 +240,14 @@ mod tests {
     }
 
     #[test]
+    fn a_colour_comes_back_from_light() {
+        for part in 0..=255 {
+            let color = Color([part, 255 - part, 128]);
+            assert_eq!(Color::from_linear(color.linear()), color);
+        }
+    }
+
+    #[test]
     fn only_the_chosen_biome_keeps_its_colour() {
         let recipe = temperate();
         let [all, one] = [None, Some(3)].map(|chosen| colors(&recipe, View::Biomes, chosen));

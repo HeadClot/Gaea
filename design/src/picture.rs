@@ -7,7 +7,7 @@ use std::f64::consts::TAU;
 
 use glam::{DMat3, DVec3, Vec3};
 use rayon::prelude::*;
-use terrain_world::{Ground, Recipe, Sample, strongest};
+use terrain_world::{Color, Ground, Recipe, Sample, strongest};
 
 use crate::look::{View, colors};
 
@@ -35,17 +35,6 @@ fn glow(air: &str) -> (f32, Vec3) {
         "Dense" => (1.0, Vec3::new(0.85, 0.55, 0.28)),
         _ => (0.8, Vec3::new(0.3, 0.55, 1.0)),
     }
-}
-
-/// One part of a colour, from light to a byte.
-fn byte(light: f32) -> u8 {
-    let light = light.clamp(0.0, 1.0);
-    let part = if light <= 0.003_130_8 {
-        light * 12.92
-    } else {
-        1.055 * light.powf(1.0 / 2.4) - 0.055
-    };
-    (part * 255.0).round() as u8
 }
 
 /// The whole planet from the side, `size` pixels wide and high: rows from the
@@ -138,7 +127,7 @@ pub fn globe(recipe: &Recipe, size: usize) -> Vec<u8> {
         let alpha = solid + halo;
         if alpha > 0.0 {
             let light = (lit * solid + air * halo) / alpha;
-            pixel[..3].copy_from_slice(&light.to_array().map(byte));
+            pixel[..3].copy_from_slice(&Color::from_linear(light.to_array()).0);
             pixel[3] = (alpha.min(1.0) * 255.0).round() as u8;
         }
     });

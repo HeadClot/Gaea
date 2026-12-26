@@ -49,7 +49,8 @@ no core, editor or Helio crate learns that terrain exists. Its repository is
 | `terrain_world` | `world/` | Face maths, the height function, tile and collision block building, the cache and its workers. No engine, editor or renderer dependency | |
 | `terrain_component` | `component/` | `PlanetTerrainComponent`, scene rows, gravity, solids, camera ground answers. This is what a game links | `terrain_api`, `terrain_world` |
 | `terrain_feature` | `feature/` | Tile selection and upload, drawers, tracer, render settings | `terrain_api`, `terrain_world` |
-| `terrain_editor` | `editor/` | Added later; the reflected inspector is enough at first | |
+| `terrain_design` | `design/` | What the planet editor works out, without an engine or a window | `terrain_world` |
+| `terrain_editor` | `editor/` | The planet editor: the `.planet` file type and its tab | `terrain_component`, `terrain_design`, `terrain_world` |
 
 Two things are reused and not copied. The cube face mapping comes from `pulsar_solids::round::OnFace`. The indirect
 draw helper now sits in the meshes plugin's `helio-mesh-api`, but it knows nothing about meshes. It moves into Helio

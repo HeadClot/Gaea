@@ -44,6 +44,8 @@ struct Land {
 
 /// The flat map, and what follows from it.
 struct Whole {
+    /// The planet it is of.
+    recipe: Arc<Recipe>,
     map: Map,
     shares: Shares,
 }
@@ -75,7 +77,7 @@ pub struct PlanetEditor {
     pub(crate) workspace: Option<Entity<Workspace>>,
     focus: FocusHandle,
     this: WeakEntity<Self>,
-    _events: [Subscription; 3],
+    _events: [Subscription; 4],
 }
 
 impl PlanetEditor {
@@ -103,6 +105,12 @@ impl PlanetEditor {
                 this.ask(*place, cx);
             }),
             cx.subscribe(&hour, |this, _, _: &SliderEvent, cx| this.light(cx)),
+            // The window keeps a picture until it is told.
+            cx.on_release(|this, cx| {
+                for picture in this.cards.take().chain(this.map_picture.take()) {
+                    cx.drop_image(picture, None);
+                }
+            }),
         ];
         let mut this = Self {
             document,
@@ -153,7 +161,14 @@ impl PlanetEditor {
     }
 
     pub(crate) fn shares(&self) -> Option<&Shares> {
-        self.whole.as_ref().map(|whole| &whole.shares)
+        self.whole().map(|whole| &whole.shares)
+    }
+
+    /// The map, unless it is still that of the planet before.
+    fn whole(&self) -> Option<&Whole> {
+        let recipe = self.recipe()?;
+        let whole = self.whole.as_deref()?;
+        Arc::ptr_eq(recipe, &whole.recipe).then_some(whole)
     }
 
     /// The document said something: maybe that there is another planet.
@@ -163,11 +178,11 @@ impl PlanetEditor {
         if !document.is_ready() || self.revision == Some(document.revision()) {
             return;
         }
-        let first = self.revision.replace(document.revision()).is_none();
+        self.revision = Some(document.revision());
         let recipe = document.recipe().clone();
         // It is also new again after undoing the choice.
         self.starting |= starts::is_new(&recipe);
-        if first {
+        if self.starting && self.cards.is_empty() {
             self.cards.draw(cx);
         }
         let ground = Arc::new(Ground::new(&recipe, recipe.design_radius_m, None));
@@ -208,7 +223,8 @@ impl PlanetEditor {
             stop.store(true, Ordering::Relaxed);
         }
         let stop = Arc::new(AtomicBool::new(false));
-        let (ground, stopped) = (land.ground.clone(), stop.clone());
+        let (recipe, ground) = (land.recipe.clone(), land.ground.clone());
+        let stopped = stop.clone();
         let about = TaskDescription::new(
             t!("Terrain.Task.Map").to_string(),
             "terrain.editor",
@@ -219,7 +235,11 @@ impl PlanetEditor {
             move |_| {
                 let map = Map::new_while(&ground, map::SIZE, &|| !stopped.load(Ordering::Relaxed))?;
                 let shares = Shares::of(&map);
-                Some(Arc::new(Whole { map, shares }))
+                Some(Arc::new(Whole {
+                    recipe,
+                    map,
+                    shares,
+                }))
             },
             |this, whole, cx| {
                 if whole.is_some() {
@@ -236,10 +256,10 @@ impl PlanetEditor {
     /// Paints the flat map in the colours of the view. Nothing is worked out
     /// again for it.
     fn paint_map(&mut self, cx: &mut Context<Self>) {
-        let (Some(whole), Some(land)) = (self.whole.clone(), &self.land) else {
+        let Some(whole) = self.whole.clone() else {
             return;
         };
-        let colors = look::colors(&land.recipe, self.view, self.chosen);
+        let colors = look::colors(&whole.recipe, self.view, self.chosen);
         let view = self.view;
         let about = TaskDescription::new(
             t!("Terrain.Task.Map").to_string(),
@@ -299,7 +319,7 @@ impl PlanetEditor {
 
     /// Flies to a good example of a biome, and asks about it.
     pub(crate) fn go_to(&mut self, slot: u8, cx: &mut Context<Self>) {
-        let example = self.whole.as_ref().and_then(|whole| whole.map.example(slot));
+        let example = self.whole().and_then(|whole| whole.map.example(slot));
         if let Some(up) = example {
             self.ask(Some(up), cx);
             // The place may be on the border of a tiny one.

@@ -338,6 +338,11 @@ impl RenderPass for TerrainPass {
         32
     }
 
+    fn needs_frame(&self) -> bool {
+        // Without room for them, tiles would be built for ever.
+        self.cache.building() > 0 && !self.cache.full
+    }
+
     fn prepare(&mut self, ctx: &PrepareContext) -> HelioResult<()> {
         self.drawn = 0;
         let planets = ctx.try_value(self.io.planets).filter(|p| !p.is_empty());

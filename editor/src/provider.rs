@@ -7,6 +7,7 @@ use gpui::{App, AppContext as _, Window};
 use plugin_editor_api::*;
 use plugin_manager::{BuiltinEditorProvider, EditorContext};
 use rust_i18n::t;
+use terrain_design::starts;
 use terrain_world::{EXTENSION, Recipe};
 use ui::IconName;
 use ui::dock::PanelView;
@@ -70,7 +71,7 @@ impl BuiltinEditorProvider for PlanetEditorProvider {
             icon: ICON,
             color: gpui::rgb(0x6F_B0_7F).into(),
             structure: FileStructure::Standalone,
-            default_content: serde_json::to_value(Recipe::default()).unwrap_or_default(),
+            default_content: serde_json::to_value(starts::new_file()).unwrap_or_default(),
             creation_directory: None,
             cook,
             categories: vec!["World".to_owned()],
@@ -114,7 +115,7 @@ mod tests {
         assert!(types[0].is_creatable());
         let text = types[0].default_content.to_string();
         let loaded = terrain_world::from_text(&text).expect("the new file reads back");
-        assert_eq!(loaded.recipe, Recipe::default());
+        assert_eq!(loaded.recipe, starts::new_file());
         assert_eq!(loaded.notes, []);
     }
 

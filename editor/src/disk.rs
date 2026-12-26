@@ -44,7 +44,7 @@ pub(crate) enum Look {
     Same,
     Gone,
     /// Somebody else wrote it. What they wrote may not be a planet.
-    Changed(Print, Result<Loaded, String>),
+    Changed(Print, Result<Box<Loaded>, String>),
 }
 
 pub(crate) fn look(path: &Path, base: Option<Print>) -> Result<Look, String> {
@@ -55,7 +55,7 @@ pub(crate) fn look(path: &Path, base: Option<Print>) -> Result<Look, String> {
     Ok(if Some(print) == base {
         Look::Same
     } else {
-        Look::Changed(print, read(bytes))
+        Look::Changed(print, read(bytes).map(Box::new))
     })
 }
 
@@ -94,15 +94,7 @@ pub(crate) fn save(path: &Path, recipe: &Recipe, base: Option<Print>, edited: bo
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-
-    fn folder(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("planet_{name}_{}", std::process::id()));
-        virtual_fs::create_dir_all(&folder).expect("a folder");
-        folder
-    }
 
     fn named(name: &str) -> Recipe {
         Recipe {
@@ -113,8 +105,8 @@ mod tests {
 
     #[test]
     fn a_save_never_replaces_what_someone_else_wrote() {
-        let folder = folder("save");
-        let path = folder.join("a.planet");
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("a.planet");
         let Saved::Done(base) = save(&path, &named("first"), None, true) else {
             panic!("a new file is written");
         };
@@ -134,19 +126,17 @@ mod tests {
         assert_eq!(open(&path).expect("reads").0.recipe, named("mine"));
         virtual_fs::delete_path(&path).expect("deletes");
         assert!(matches!(look(&path, Some(theirs)), Ok(Look::Gone)));
-        virtual_fs::delete_path(&folder).expect("deletes");
     }
 
     #[test]
     fn saving_without_an_edit_leaves_the_layout_of_the_file() {
-        let folder = folder("same");
-        let path = folder.join("a.planet");
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("a.planet");
         let by_hand = br#"{ "name": "Veyra" }"#;
         virtual_fs::write_file(&path, by_hand).expect("writes");
         let (loaded, print) = open(&path).expect("reads");
         let saved = save(&path, &loaded.recipe, Some(print), false);
         assert_eq!(saved, Saved::Done(print));
         assert_eq!(virtual_fs::read_file(&path).expect("reads"), by_hand);
-        virtual_fs::delete_path(&folder).expect("deletes");
     }
 }

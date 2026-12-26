@@ -277,7 +277,7 @@ mod tests {
         }
 
         let shown = |scene: &SceneDb| planets(&scene.world, &mut Vec::new())[0].recipe.clone();
-        let mut told = |scene: &mut SceneDb| {
+        let told = |scene: &mut SceneDb| {
             assert!(settling(&scene.world), "it has to look again");
             let before = scene.world.revision();
             scene.simulate();

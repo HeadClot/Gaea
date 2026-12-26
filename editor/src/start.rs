@@ -31,6 +31,16 @@ pub struct Cards {
 }
 
 impl Cards {
+    /// Whether nobody asked for them yet.
+    pub fn is_empty(&self) -> bool {
+        self.pictures.is_empty() && self.drawing.is_none()
+    }
+
+    /// Takes the pictures out.
+    pub fn take(&mut self) -> impl Iterator<Item = Arc<RenderImage>> + use<> {
+        std::mem::take(&mut self.pictures).into_values()
+    }
+
     /// Draws them, for a tab that shows them.
     pub fn draw(&mut self, cx: &mut Context<PlanetEditor>) {
         let about = TaskDescription::new(
@@ -132,7 +142,7 @@ impl PlanetEditor {
             .into_any_element()
     }
 
-    fn card(&self, start: Start, cx: &mut Context<Self>) -> impl IntoElement {
+    fn card(&self, start: Start, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let picture = self.cards.pictures.get(start.id()).cloned();
         let theme = cx.theme();
         let (hover, faint) = (theme.list_hover, theme.muted_foreground);
@@ -147,7 +157,9 @@ impl PlanetEditor {
                 mark.child("?")
             }));
         v_flex()
-            .id(ElementId::Name(format!("planet-start-{}", start.id()).into()))
+            .id(ElementId::Name(
+                format!("planet-start-{}", start.id()).into(),
+            ))
             .items_center()
             .gap_1()
             .p_2()
@@ -162,7 +174,10 @@ impl PlanetEditor {
     /// Makes the planet one of the starting ones: one step to undo.
     fn begin(&mut self, start: Start, cx: &mut Context<Self>) {
         self.document.update(cx, |document, cx| {
-            let recipe = starts::begin(document.recipe(), start, surprise());
+            let mut recipe = starts::begin(document.recipe(), start, surprise());
+            if document.recipe().id.is_empty() {
+                recipe.id = uuid::Uuid::new_v4().simple().to_string();
+            }
             let what = t!("Terrain.Undo.Start", name = name(start)).to_string();
             document.change(what, recipe, None, cx);
         });

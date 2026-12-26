@@ -191,7 +191,7 @@
     "rust": {
       "slot": 2,
       "name": "Rusty highlands",
-      "map_color": "#7d3b2a",
+      "map_color": "#8f5a3a",
       "place": {
         "temperature_c": 38.0,
         "moisture": 34.0,

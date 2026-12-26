@@ -369,6 +369,20 @@ impl Color {
             }
         })
     }
+
+    /// The other way of [`Self::linear`], as near as a byte comes. Light past
+    /// what a colour can hold is cut off.
+    pub fn from_linear(light: [f32; 3]) -> Self {
+        Self(light.map(|light| {
+            let light = light.clamp(0.0, 1.0);
+            let part = if light <= 0.003_130_8 {
+                light * 12.92
+            } else {
+                1.055 * light.powf(1.0 / 2.4) - 0.055
+            };
+            (part * 255.0).round() as u8
+        }))
+    }
 }
 
 impl From<Color> for String {
