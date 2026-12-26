@@ -1,0 +1,121 @@
+name: CI
+
+# Gaea cannot be built on its own: its crates point into the engine's folders.
+# So each job checks out the engine, puts this repository at
+# plugins/vendor/terrain and adds its crates to the engine's workspace.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request stops the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Gaea is built against the newest engine code, so a change in the engine can
+  # break this build without any change here. The "Check out the engine" step's
+  # log shows which commit a run used.
+  ENGINE_REF: main
+  CARGO_INCREMENTAL: 0
+  PACKAGES: -p terrain_world -p terrain_api -p terrain_component -p helio-pass-terrain -p terrain_plugin
+  # The libraries the tests load at run time. `cargo test` does not build them,
+  # and they must come from the same package selection (the engine's justfile).
+  IMPL: -p profiling_impl -p scenedb_impl -p pulsar_workspace_hack --features scenedb_impl/gpu
+
+jobs:
+  # A planet has to be the same on every platform, so what works it out is
+  # tested on more than Windows.
+  world:
+    name: planet maths (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: Far-Beyond-Pulsar/Pulsar-Native
+          ref: ${{ env.ENGINE_REF }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out Gaea
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: plugins/vendor/terrain
+          persist-credentials: false
+
+      - name: Add Gaea to the engine's workspace
+        run: python3 plugins/vendor/terrain/.github/add_to_engine.py
+
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+        with:
+          rustflags: ""
+          # The engine's own warnings are not Gaea's to fix.
+          build-warnings: warn
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Test
+        run: |
+          export LD_LIBRARY_PATH="$(rustc --print target-libdir)"
+          cargo test --release --no-fail-fast -p terrain_world
+
+  build:
+    name: format, lint and test (windows)
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Allow long paths
+        run: git config --global core.longpaths true
+
+      # The engine first: checking it out empties the folder.
+      - name: Check out the engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: Far-Beyond-Pulsar/Pulsar-Native
+          ref: ${{ env.ENGINE_REF }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out Gaea
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: plugins/vendor/terrain
+          persist-credentials: false
+
+      - name: Add Gaea to the engine's workspace
+        run: python plugins/vendor/terrain/.github/add_to_engine.py
+
+      # Takes the Rust version from the engine's rust-toolchain.toml and caches
+      # the build. An empty `rustflags` keeps the engine's .cargo/config.toml.
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+        with:
+          rustflags: ""
+          build-warnings: warn
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Format
+        run: cargo fmt $PACKAGES -- --check
+
+      # `std` is a shared library here, and tests need its folder on the path.
+      - name: Put std's DLL on the path
+        run: rustc --print target-libdir >> "$GITHUB_PATH"
+
+      # Release only: a debug build passes the Windows linker's export limit.
+      - name: Clippy
+        run: cargo clippy --release $PACKAGES --all-targets -- -D warnings
+
+      - name: Build the tests and the libraries they load
+        run: cargo build --release $PACKAGES $IMPL --lib
+
+      - name: Test
+        run: cargo test --release --no-fail-fast $PACKAGES $IMPL
